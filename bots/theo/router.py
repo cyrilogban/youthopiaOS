@@ -69,49 +69,14 @@ def build_theo_router(description: str) -> Router:
             BotCommand(command="subscribe", description="Subscribe to daily verses"),
             BotCommand(command="unsubscribe", description="Unsubscribe from daily verses"),
         ]
-        admin_private_commands = private_commands + [
-            BotCommand(command="send_votd", description="Send Today's Verse (Admin)"),
-        ]
 
         try:
             await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
-
-            import os
-            from aiogram.types import BotCommandScopeChat
-            admin_ids_str = os.getenv("ADMIN_OWNER_ID") or os.getenv("ADMIN_IDS") or ""
-            admin_ids = [int(x.strip()) for x in admin_ids_str.split(",") if x.strip().isdigit()]
-            for admin_id in admin_ids:
-                try:
-                    await bot.set_my_commands(admin_private_commands, scope=BotCommandScopeChat(chat_id=admin_id))
-                except Exception:
-                    pass
         except Exception as e:
             logger.warning(f"Failed to set Theo commands: {e}")
 
         from bots.theo.services.scheduler import setup_theo_scheduler
         setup_theo_scheduler(bot, services)
-
-    # -------------------------------------------------------------------------
-    # ADMIN COMMAND: /send_votd or /broadcast_votd
-    # -------------------------------------------------------------------------
-    @router.message(Command("send_votd"))
-    @router.message(Command("broadcast_votd"))
-    async def handle_manual_votd_broadcast(message: Message, bot: Bot, services: ServiceContainer) -> None:
-        if message.chat.type != "private":
-            return
-
-        import os
-        admin_ids_str = os.getenv("ADMIN_OWNER_ID") or os.getenv("ADMIN_IDS") or ""
-        admin_ids = [int(x.strip()) for x in admin_ids_str.split(",") if x.strip().isdigit()]
-
-        if not message.from_user or message.from_user.id not in admin_ids:
-            await message.answer("⚠️ Only system administrators can trigger manual VOTD broadcasts.")
-            return
-
-        from bots.theo.services.scheduler import trigger_daily_votd
-        msg = await message.answer("🔄 Initiating Verse of the Day broadcast...")
-        res = await trigger_daily_votd(bot, services)
-        await msg.edit_text(f"✅ VOTD Broadcast Complete:\n<code>{res}</code>", parse_mode="HTML")
 
     # -------------------------------------------------------------------------
     # COMMAND: /start

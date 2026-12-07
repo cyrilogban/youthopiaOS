@@ -57,7 +57,7 @@ class SmartGroupCommandCleanerMiddleware(BaseMiddleware):
         "warn", "mute", "unmute", "ban", "unban", "kick",
         "lock", "unlock", "biblestudy", "endbiblestudy", "appeal",
         "setrank", "stats", "botstats", "groups", "admin",
-        "new_event", "send_votd", "setup_gateway", "autoquiz_on", "autoquiz_off",
+        "new_event", "setup_gateway", "autoquiz_on", "autoquiz_off",
     }
 
     # Standard persistent reply keyboard button labels across all 5 bots
