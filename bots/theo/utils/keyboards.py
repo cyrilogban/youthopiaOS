@@ -16,15 +16,14 @@ class SavedVersesPage(CallbackData, prefix="sv_page"):
 def build_theo_reply_keyboard() -> ReplyKeyboardMarkup:
     """
     Theo persistent reply keyboard:
-    Row 1 (Theo):          [ 👤 My Profile ] [ Open App ] [ ℹ️ Help ]
-    Row 2 (Bot Specific): [ 🔍 Search Scripture ]  [ 🔖 Saved Verses ]
-    Row 3 (Settings):      [ 🌐 Translation ]
+    Row 1 (Theo):          [ My Profile ] [ Help ]
+    Row 2 (Bot Specific):  [ Search Scripture ] [ Saved Verses ]
+    Row 3 (Settings):      [ Translation ]
     """
     return ReplyKeyboardMarkup(
         keyboard=[
             [
                 KeyboardButton(text="My Profile"),
-                KeyboardButton(text="Open App"),
                 KeyboardButton(text="Help"),
             ],
             [
@@ -68,26 +67,6 @@ def build_theo_group_welcome_keyboard() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(text="Open App", url=get_bot_identity("theo").mini_app_link),
-            ],
-            [
-                InlineKeyboardButton(text="🔍 Search", callback_data="theo_search_scripture"),
-                InlineKeyboardButton(text="🌐 Translation", callback_data="theo_translation_menu"),
-            ],
-        ]
-    )
-
-
-def build_theo_member_welcome_keyboard() -> InlineKeyboardMarkup:
-    """
-    Inline keyboard attached to Theo's group welcome card (Regular Member).
-    """
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Open App", url=get_bot_identity("theo").mini_app_link),
-            ],
-            [
-                InlineKeyboardButton(text="⚡ Promote Theodore to Admin", callback_data="theo_prompt_admin"),
             ],
             [
                 InlineKeyboardButton(text="🔍 Search", callback_data="theo_search_scripture"),
