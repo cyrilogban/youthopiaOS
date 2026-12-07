@@ -59,36 +59,6 @@ def build_theo_welcome_inline_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def build_theo_group_welcome_keyboard() -> InlineKeyboardMarkup:
-    """
-    Inline keyboard attached to Theo's group welcome card (Admin).
-    """
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="Open App", url=get_bot_identity("theo").mini_app_link),
-            ],
-            [
-                InlineKeyboardButton(text="🔍 Search", callback_data="theo_search_scripture"),
-                InlineKeyboardButton(text="🌐 Translation", callback_data="theo_translation_menu"),
-            ],
-        ]
-    )
-
-
-def build_theo_farewell_keyboard() -> InlineKeyboardMarkup:
-    """
-    Compact inline keyboard attached to Theo's farewell messages.
-    """
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="➕ Re-invite Theodore", url="https://t.me/theobiblebot?startgroup=true"),
-            ],
-        ]
-    )
-
-
 def build_verse_actions_keyboard(
     category: str,
     reference: str,

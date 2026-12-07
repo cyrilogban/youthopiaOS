@@ -8,16 +8,14 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import (
     BotCommand,
-    BotCommandScopeAllGroupChats,
     BotCommandScopeAllPrivateChats,
     CallbackQuery,
-    ChatMemberUpdated,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
 )
 
-from core.telegram_runtime import build_router, register_group_chat, register_chat
+from core.telegram_runtime import build_router
 from shared.config.bot_registry import meet_description
 from shared.services.container import ServiceContainer
 from bots.theo.handlers.messages import handle_bible_detection
@@ -27,8 +25,6 @@ from bots.theo.utils.keyboards import (
     VerseAction,
     build_theo_reply_keyboard,
     build_theo_welcome_inline_keyboard,
-    build_theo_group_welcome_keyboard,
-    build_theo_farewell_keyboard,
     build_verse_actions_keyboard,
     build_verse_compare_drawer,
 )
@@ -36,14 +32,6 @@ from bots.theo.utils.keyboards import (
 logger = logging.getLogger(__name__)
 
 VALID_TRANSLATIONS = {"kjv", "asv", "web", "bbe"}
-
-
-async def self_destruct_message(bot: Any, chat_id: int, message_id: int, delay_seconds: int = 10) -> None:
-    await asyncio.sleep(delay_seconds)
-    try:
-        await bot.delete_message(chat_id=chat_id, message_id=message_id)
-    except Exception:
-        pass
 THEO_PHOTO: str | None = None
 
 
@@ -74,8 +62,6 @@ def build_theo_router(description: str) -> Router:
 
     @router.startup()
     async def on_startup(bot: Bot, services: ServiceContainer) -> None:
-        from aiogram.types import BotCommandScopeAllChatAdministrators
-
         private_commands = [
             BotCommand(command="start", description=meet_description("theo")),
             BotCommand(command="help", description="Show help information"),
@@ -86,20 +72,9 @@ def build_theo_router(description: str) -> Router:
         admin_private_commands = private_commands + [
             BotCommand(command="send_votd", description="Send Today's Verse (Admin)"),
         ]
-        group_commands = [
-            BotCommand(command="start", description=meet_description("theo")),
-            BotCommand(command="help", description="Show help information"),
-        ]
-        admin_group_commands = group_commands + [
-            BotCommand(command="translation", description="Change group translation"),
-            BotCommand(command="subscribe", description="Subscribe group to daily verses"),
-            BotCommand(command="unsubscribe", description="Unsubscribe group from daily verses"),
-        ]
 
         try:
             await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
-            await bot.set_my_commands(group_commands, scope=BotCommandScopeAllGroupChats())
-            await bot.set_my_commands(admin_group_commands, scope=BotCommandScopeAllChatAdministrators())
 
             import os
             from aiogram.types import BotCommandScopeChat
@@ -142,30 +117,10 @@ def build_theo_router(description: str) -> Router:
     # COMMAND: /start
     # -------------------------------------------------------------------------
     @router.message(Command("start"))
-    async def start(message: Message, bot: Bot, services: ServiceContainer) -> None:
+    async def start(message: Message, services: ServiceContainer) -> None:
         if message.chat.type != "private":
-            try:
-                await message.delete()
-            except Exception:
-                pass
-
-            markup = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🚀 Open Private Dashboard", url="https://t.me/theobiblebot?start=dashboard")],
-                [InlineKeyboardButton(text="🔍 Search Scripture", callback_data="theo_search_scripture")],
-            ])
-            try:
-                sent_msg = await message.answer(
-                    "<blockquote>📖 <b>Theodore Devotional Engine is active in this group!</b>\n"
-                    "Type any Bible reference in chat (e.g. <code>John 3:16</code>), or tap below to open your DM Dashboard.</blockquote>",
-                    parse_mode="HTML",
-                    reply_markup=markup
-                )
-                asyncio.create_task(self_destruct_message(bot, message.chat.id, sent_msg.message_id, 10))
-            except Exception:
-                pass
             return
 
-        await register_group_chat(message, services, "theo")
         user = await services.identity.resolve_telegram_user(message.from_user)
         first_name = message.from_user.first_name or "Friend"
 
@@ -259,26 +214,8 @@ def build_theo_router(description: str) -> Router:
     # -------------------------------------------------------------------------
     @router.message(F.text == "Help")
     @router.message(Command("help"))
-    async def help_handler(message: Message, bot: Bot) -> None:
+    async def help_handler(message: Message) -> None:
         if message.chat.type != "private":
-            try:
-                await message.delete()
-            except Exception:
-                pass
-            markup = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="Open Theo's Guide in DM", url="https://t.me/theobiblebot?start=help")],
-                [InlineKeyboardButton(text="🔍 Search Scripture", callback_data="theo_search_scripture")],
-            ])
-            try:
-                sent_msg = await message.answer(
-                    "<blockquote><b>Theodore Scripture Guide</b>\n"
-                    "Tap below to view Theo's features and commands in DM.</blockquote>",
-                    parse_mode="HTML",
-                    reply_markup=markup
-                )
-                asyncio.create_task(self_destruct_message(bot, message.chat.id, sent_msg.message_id, 10))
-            except Exception:
-                pass
             return
         await send_theo_help(message)
 
@@ -304,151 +241,6 @@ def build_theo_router(description: str) -> Router:
             disable_web_page_preview=True,
             reply_markup=build_theo_welcome_inline_keyboard(),
         )
-
-    # -------------------------------------------------------------------------
-    # GROUP JOIN WELCOME EVENT (BOT ADDED TO GROUP)
-    # -------------------------------------------------------------------------
-    @router.my_chat_member()
-    async def on_theo_group_join(event: ChatMemberUpdated, bot: Bot, services: ServiceContainer) -> None:
-        old_status = event.old_chat_member.status
-        new_status = event.new_chat_member.status
-
-        # Case 1: Theo added or promoted in group
-        if new_status in ("member", "administrator"):
-            try:
-                await register_chat(event.chat, services, "theo")
-            except Exception as e:
-                logger.warning(f"Failed to register group chat for Theo on join: {e}")
-            chat_id = event.chat.id
-            group_title = event.chat.title or "Group"
-
-            # Status transition: Member -> Admin promotion upgrade
-            if old_status == "member" and new_status == "administrator":
-                try:
-                    sent_msg = await bot.send_message(
-                        chat_id=chat_id,
-                        text=(
-                            f"⚡ <b>ADMIN RIGHTS GRANTED!</b>\n\n"
-                            f"<blockquote>Thank you for promoting Theodore in <b>{group_title}</b>! "
-                            f"Daily Verses will be delivered clean and automated every morning at 6:00 AM. 📖</blockquote>"
-                        ),
-                        parse_mode="HTML"
-                    )
-                    asyncio.create_task(self_destruct_message(bot, chat_id, sent_msg.message_id, 5))
-                except Exception:
-                    pass
-                return
-
-            # Welcome Card
-            if new_status == "administrator":
-                welcome_text = (
-                    f"<b>Theo is ready in {group_title}.</b>\n\n"
-                    "<blockquote>Ask Theo about any Bible passage, or use /subscribe to receive the daily verse here. "
-                    "Group administrators can manage delivery with /subscribe and /unsubscribe.</blockquote>"
-                )
-            else:
-                welcome_text = (
-                    f"<b>Theo is ready in {group_title}.</b>\n\n"
-                    "<blockquote>Ask Theo about any Bible passage. To enable daily verse delivery, "
-                    "a group administrator can use /subscribe.</blockquote>"
-                )
-            markup = build_theo_group_welcome_keyboard()
-
-            try:
-                sent_msg = await bot.send_message(
-                    chat_id=chat_id,
-                    text=welcome_text,
-                    parse_mode="HTML",
-                    reply_markup=markup
-                )
-                # Auto-delete welcome card after 120s
-                asyncio.create_task(self_destruct_message(bot, chat_id, sent_msg.message_id, 120))
-            except Exception as e:
-                logger.warning(f"Failed to send Theo group welcome card: {e}")
-
-        # Case 2: Theo removed or kicked from group
-        elif new_status in ("left", "kicked"):
-            chat_id = event.chat.id
-            group_title = event.chat.title or "your group"
-            try:
-                await services.chats.set_subscription("theo", chat_id, "daily_devotional", enabled=False)
-            except Exception:
-                pass
-
-            # Notify Admin in DM
-            admin_user_id = event.from_user.id if event.from_user else None
-            if admin_user_id:
-                try:
-                    farewell_text = (
-                        f"<b>Theodore Departs {group_title} 📖</b>\n\n"
-                        f"<blockquote>Theodore has been removed from <b>{group_title}</b>.\n"
-                        f"Daily devotional broadcasts have been paused for this group. "
-                        "You can add Theo again whenever you need Scripture tools in this group.</blockquote>"
-                    )
-                    await bot.send_message(
-                        chat_id=admin_user_id,
-                        text=farewell_text,
-                        parse_mode="HTML",
-                        reply_markup=build_theo_farewell_keyboard()
-                    )
-                except Exception as e:
-                    logger.warning(f"Could not send Theo farewell DM to admin {admin_user_id}: {e}")
-
-    # -------------------------------------------------------------------------
-    # ADMIN COMMAND: /leave
-    # -------------------------------------------------------------------------
-    @router.message(Command("leave"))
-    async def handle_leave_command(message: Message, bot: Bot, services: ServiceContainer) -> None:
-        if message.chat.type == "private":
-            await message.answer("⚠️ This command is only for group chats.")
-            return
-
-        chat_id = message.chat.id
-        group_title = message.chat.title or "your group"
-        admin_id = message.from_user.id if message.from_user else None
-
-        # Check if user is admin
-        try:
-            member = await bot.get_chat_member(chat_id, admin_id)
-            if member.status not in ("creator", "administrator"):
-                try:
-                    await message.delete()
-                except Exception:
-                    pass
-                msg = await message.answer("⚠️ Only group administrators can use /leave.")
-                asyncio.create_task(self_destruct_message(bot, chat_id, msg.message_id, 5))
-                return
-        except Exception:
-            pass
-
-        try:
-            await services.chats.set_subscription("theo", chat_id, "daily_devotional", enabled=False)
-        except Exception:
-            pass
-
-        # Send DM to admin
-        if admin_id:
-            try:
-                farewell_text = (
-                    f"<b>Theodore Departs {group_title} 📖</b>\n\n"
-                    f"<blockquote>Theodore has left <b>{group_title}</b> as requested.\n"
-                    f"Daily devotional broadcasts have been paused for this group. "
-                    "You can add Theo again whenever you need Scripture tools in this group.</blockquote>"
-                )
-                await bot.send_message(
-                    chat_id=admin_id,
-                    text=farewell_text,
-                    parse_mode="HTML",
-                    reply_markup=build_theo_farewell_keyboard()
-                )
-            except Exception as e:
-                logger.warning(f"Could not send Theo leave DM to admin {admin_id}: {e}")
-
-        # Leave group cleanly
-        try:
-            await bot.leave_chat(chat_id)
-        except Exception as e:
-            logger.warning(f"Theo failed to leave chat {chat_id}: {e}")
 
     # -------------------------------------------------------------------------
     # BOT-SPECIFIC BUTTON: 🔍 Search Scripture
@@ -583,67 +375,30 @@ def build_theo_router(description: str) -> Router:
 
     @router.callback_query(F.data.startswith("theo_set_trans_"))
     async def set_translation_callback(callback: CallbackQuery, services: ServiceContainer) -> None:
+        if callback.message.chat.type != "private":
+            await callback.answer()
+            return
+
         trans_code = callback.data.replace("theo_set_trans_", "").lower()
         if trans_code not in VALID_TRANSLATIONS:
             await callback.answer("Invalid translation option.", show_alert=True)
             return
 
-        is_group = callback.message.chat.type != "private"
+        user = await services.identity.resolve_telegram_user(callback.from_user)
+        state = await services.users.get_user_state(user["id"], "theo")
+        state["translation"] = trans_code
+        await services.users.set_user_state(user["id"], "theo", state)
 
-        if is_group:
-            # 1. Authorize: Only admins/creators can change translation for the group
-            try:
-                member = await callback.bot.get_chat_member(chat_id=callback.message.chat.id, user_id=callback.from_user.id)
-                if member.status not in ("administrator", "creator"):
-                    await callback.answer("⚠️ Only group administrators can change the group's translation!", show_alert=True)
-                    return
-            except Exception as e:
-                logger.error(f"Failed to check admin status: {e}")
-                await callback.answer("⚠️ Failed to verify admin permissions.", show_alert=True)
-                return
-
-            # 2. Update Group translation in DB
-            chat = await register_group_chat(callback.message, services, "theo")
-            if chat:
-                await services.chats.set_bot_settings(
-                    bot_name="theo",
-                    chat_id=chat["id"],
-                    settings={"translation": trans_code},
-                )
-                await callback.answer(f"Group translation set to {trans_code.upper()}!")
-                await callback.message.edit_text(
-                    f"✅ Group translation updated to <b>{trans_code.upper()}</b>.",
-                    parse_mode="HTML"
-                )
-            else:
-                await callback.answer("⚠️ Error updating group translation.", show_alert=True)
-        else:
-            # 3. Update user's personal translation preference in DB (Private DM)
-            user = await services.identity.resolve_telegram_user(callback.from_user)
-            state = await services.users.get_user_state(user["id"], "theo")
-            state["translation"] = trans_code
-            await services.users.set_user_state(user["id"], "theo", state)
-
-            await callback.answer(f"Personal translation set to {trans_code.upper()}!")
-            await callback.message.edit_text(
-                f"✅ Personal translation updated to <b>{trans_code.upper()}</b>.",
-                parse_mode="HTML"
-            )
+        await callback.answer(f"Personal translation set to {trans_code.upper()}!")
+        await callback.message.edit_text(
+            f"✅ Personal translation updated to <b>{trans_code.upper()}</b>.",
+            parse_mode="HTML"
+        )
 
     @router.message(Command("translation"))
     async def set_translation_command(message: Message, services: ServiceContainer) -> None:
-        is_group = message.chat.type != "private"
-        
-        if is_group:
-            # Enforce admin verification immediately
-            try:
-                member = await message.bot.get_chat_member(chat_id=message.chat.id, user_id=message.from_user.id)
-                if member.status not in ("administrator", "creator"):
-                    await message.answer("⚠️ Only group administrators can use the translation command.")
-                    return
-            except Exception as e:
-                logger.error(f"Failed to check admin status: {e}")
-                return
+        if message.chat.type != "private":
+            return
 
         parts = message.text.split(maxsplit=1) if message.text else []
         if len(parts) < 2:
@@ -660,137 +415,59 @@ def build_theo_router(description: str) -> Router:
             await message.answer(f"Invalid translation. Choose from: {options}")
             return
 
-        chat = await register_group_chat(message, services, "theo")
-        if chat:
-            await services.chats.set_bot_settings(
-                bot_name="theo",
-                chat_id=chat["id"],
-                settings={"translation": translation},
-            )
-            await message.answer(
-                f"Theo will now use {translation.upper()} for this group.",
-                reply_markup=build_theo_reply_keyboard(),
-            )
-        else:
-            user = await services.identity.resolve_telegram_user(message.from_user)
-            state = await services.users.get_user_state(user["id"], "theo")
-            state["translation"] = translation
-            await services.users.set_user_state(user["id"], "theo", state)
-            await message.answer(
-                f"Theo will now use {translation.upper()} for your personal messages.",
-                reply_markup=build_theo_reply_keyboard(),
-            )
+        user = await services.identity.resolve_telegram_user(message.from_user)
+        state = await services.users.get_user_state(user["id"], "theo")
+        state["translation"] = translation
+        await services.users.set_user_state(user["id"], "theo", state)
+        await message.answer(
+            f"Theo will now use {translation.upper()} for your personal messages.",
+            reply_markup=build_theo_reply_keyboard(),
+        )
 
     # -------------------------------------------------------------------------
     # SUBSCRIPTION COMMANDS
     # -------------------------------------------------------------------------
     @router.message(Command("subscribe"))
-    async def subscribe_command(message: Message, bot: Bot, services: ServiceContainer) -> None:
-        if message.chat.type == "private":
-            user = await services.identity.resolve_telegram_user(message.from_user)
-            existing_sub = await services.users.get_subscription(user["id"], "theo", "daily_devotional")
-            if existing_sub and existing_sub.get("enabled"):
-                await message.answer(
-                    "ℹ️ You are already subscribed to Theo's Daily Verse of the Day.",
-                    reply_markup=build_theo_reply_keyboard(),
-                )
-                return
+    async def subscribe_command(message: Message, services: ServiceContainer) -> None:
+        if message.chat.type != "private":
+            return
 
-            await services.users.set_subscription(
-                user_id=user["id"],
-                bot_name="theo",
-                subscription_type="daily_devotional",
-                enabled=True,
-            )
+        user = await services.identity.resolve_telegram_user(message.from_user)
+        existing_sub = await services.users.get_subscription(user["id"], "theo", "daily_devotional")
+        if existing_sub and existing_sub.get("enabled"):
             await message.answer(
-                "✅ You are now subscribed to Theo's Daily Verse of the Day. You will receive it daily at 6:00 AM.",
+                "ℹ️ You are already subscribed to Theo's Daily Verse of the Day.",
                 reply_markup=build_theo_reply_keyboard(),
             )
             return
 
-        try:
-            await message.delete()
-        except Exception:
-            pass
-
-        chat = await register_group_chat(message, services, "theo")
-        if not chat:
-            return
-
-        try:
-            member = await message.chat.get_member(message.from_user.id)
-            if member.status not in ("administrator", "creator"):
-                msg = await message.answer("❌ Only group admins can subscribe the group to daily verses.")
-                asyncio.create_task(self_destruct_message(bot, message.chat.id, msg.message_id, 10))
-                return
-        except Exception:
-            pass
-
-        existing_sub = await services.chats.get_subscription("theo", chat["id"], "daily_devotional")
-        if existing_sub and existing_sub.get("enabled"):
-            sent_msg = await message.answer(
-                f"ℹ️ <b>{message.chat.title}</b> is already subscribed to Theo's Daily Verse (6:00 AM).",
-                parse_mode="HTML"
-            )
-            asyncio.create_task(self_destruct_message(bot, message.chat.id, sent_msg.message_id, 10))
-            return
-
-        thread_id = getattr(message, "message_thread_id", None)
-        sub_meta = {"message_thread_id": thread_id} if thread_id else {}
-
-        await services.chats.set_subscription(
+        await services.users.set_subscription(
+            user_id=user["id"],
             bot_name="theo",
-            chat_id=chat["id"],
             subscription_type="daily_devotional",
             enabled=True,
-            metadata=sub_meta,
         )
-        sent_msg = await message.answer(
-            f"✅ <b>{message.chat.title}</b> is now subscribed to Theo's Daily Verse (6:00 AM).",
-            parse_mode="HTML"
+        await message.answer(
+            "✅ You are now subscribed to Theo's Daily Verse of the Day. You will receive it daily at 6:00 AM.",
+            reply_markup=build_theo_reply_keyboard(),
         )
-        asyncio.create_task(self_destruct_message(bot, message.chat.id, sent_msg.message_id, 10))
 
     @router.message(Command("unsubscribe"))
-    async def unsubscribe_command(message: Message, bot: Bot, services: ServiceContainer) -> None:
-        if message.chat.type == "private":
-            user = await services.identity.resolve_telegram_user(message.from_user)
-            await services.users.set_subscription(
-                user_id=user["id"],
-                bot_name="theo",
-                subscription_type="daily_devotional",
-                enabled=False,
-            )
-            await message.answer(
-                "Paused your daily verse subscription. Use /subscribe anytime to resume!",
-                reply_markup=build_theo_reply_keyboard(),
-            )
+    async def unsubscribe_command(message: Message, services: ServiceContainer) -> None:
+        if message.chat.type != "private":
             return
 
-        try:
-            await message.delete()
-        except Exception:
-            pass
-
-        chat = await register_group_chat(message, services, "theo")
-        if chat:
-            try:
-                member = await message.chat.get_member(message.from_user.id)
-                if member.status not in ("administrator", "creator"):
-                    msg = await message.answer("❌ Only group admins can unsubscribe the group.")
-                    asyncio.create_task(self_destruct_message(bot, message.chat.id, msg.message_id, 10))
-                    return
-            except Exception:
-                pass
-
-            await services.chats.set_subscription(
-                bot_name="theo",
-                chat_id=chat["id"],
-                subscription_type="daily_devotional",
-                enabled=False,
-            )
-            sent_msg = await message.answer("⏸️ Paused daily verse delivery for this group.", parse_mode="HTML")
-            asyncio.create_task(self_destruct_message(bot, message.chat.id, sent_msg.message_id, 10))
+        user = await services.identity.resolve_telegram_user(message.from_user)
+        await services.users.set_subscription(
+            user_id=user["id"],
+            bot_name="theo",
+            subscription_type="daily_devotional",
+            enabled=False,
+        )
+        await message.answer(
+            "Paused your daily verse subscription. Use /subscribe anytime to resume!",
+            reply_markup=build_theo_reply_keyboard(),
+        )
 
     # -------------------------------------------------------------------------
     # VERSE CALLBACK ACTIONS (Save / Compare Menu / Switch Translation / Back)
