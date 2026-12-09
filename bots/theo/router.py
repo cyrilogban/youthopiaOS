@@ -62,6 +62,13 @@ def build_theo_router(description: str) -> Router:
 
     @router.startup()
     async def on_startup(bot: Bot, services: ServiceContainer) -> None:
+        import os
+        from aiogram.types import (
+            BotCommandScopeAllChatAdministrators,
+            BotCommandScopeAllGroupChats,
+            BotCommandScopeChat,
+        )
+
         private_commands = [
             BotCommand(command="start", description=meet_description("theo")),
             BotCommand(command="help", description="Show help information"),
@@ -72,6 +79,16 @@ def build_theo_router(description: str) -> Router:
 
         try:
             await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
+            await bot.delete_my_commands(scope=BotCommandScopeAllGroupChats())
+            await bot.delete_my_commands(scope=BotCommandScopeAllChatAdministrators())
+
+            admin_ids_str = os.getenv("ADMIN_OWNER_ID") or os.getenv("ADMIN_IDS") or ""
+            admin_ids = [int(x.strip()) for x in admin_ids_str.split(",") if x.strip().isdigit()]
+            for admin_id in admin_ids:
+                try:
+                    await bot.delete_my_commands(scope=BotCommandScopeChat(chat_id=admin_id))
+                except Exception:
+                    pass
         except Exception as e:
             logger.warning(f"Failed to set Theo commands: {e}")
 
