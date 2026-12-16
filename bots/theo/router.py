@@ -16,7 +16,6 @@ from aiogram.types import (
 )
 
 from core.telegram_runtime import build_router
-from shared.config.bot_registry import meet_description
 from shared.services.container import ServiceContainer
 from bots.theo.handlers.messages import handle_bible_detection
 from bots.theo.services.devotional_service import VOTDService
@@ -70,7 +69,8 @@ def build_theo_router(description: str) -> Router:
         )
 
         private_commands = [
-            BotCommand(command="start", description=meet_description("theo")),
+            BotCommand(command="start", description="Meet Theo"),
+            BotCommand(command="profile", description="View your Theo profile"),
             BotCommand(command="help", description="Show help information"),
             BotCommand(command="translation", description="Change personal translation"),
             BotCommand(command="subscribe", description="Subscribe to daily verses"),
