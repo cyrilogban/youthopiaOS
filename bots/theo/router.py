@@ -116,15 +116,14 @@ def build_theo_router(description: str) -> Router:
 
         if user.get("engagement_level") == "new":
             welcome_text = (
-                f"Welcome, <b>{first_name}</b>. I'm Theo, your daily scripture companion.\n\n"
-                f"Each morning I share a verse of the day, and I can look up any passage you ask about.\n\n"
-                f"Tap a button below to begin."
+                f"Welcome, <b>{first_name}</b>! I'm Theo, your daily Bible companion.\n\n"
+                f"I send you a fresh verse every morning at 6:00 AM, and you can send any passage (like <code>John 3:16</code>) anytime to read or save it."
             )
             await services.users.set_engagement_level(user["id"], "active")
         else:
             welcome_text = (
-                f"Welcome back, <b>{first_name}</b>. Your daily verse is waiting.\n\n"
-                f"What shall we look up today?"
+                f"Good to see you again, <b>{first_name}</b>.\n\n"
+                f"Type any Bible reference to look it up, or tap an option below."
             )
 
         reply_menu = build_theo_reply_keyboard()
@@ -179,10 +178,10 @@ def build_theo_router(description: str) -> Router:
         display_name = user.get("display_name") or user_from.first_name or "Friend"
         saved_verses = await services.users.get_saved_verses(user["id"], "theo")
         card_text = (
-            f"<b>{display_name}'s Theo profile</b>\n\n"
-            f"Preferred translation: <b>{translation}</b>\n"
+            f"<b>{display_name}'s Profile</b>\n\n"
+            f"Translation: <b>{translation}</b>\n"
             f"Daily Verse: <b>{subscribed_text}</b>\n"
-            f"Saved verses: <b>{len(saved_verses)}</b>"
+            f"Saved Verses: <b>{len(saved_verses)}</b>"
         )
 
         await message.answer(
@@ -208,14 +207,11 @@ def build_theo_router(description: str) -> Router:
 
     async def send_theo_help(message: Message) -> None:
         help_text = (
-            "<b>Theodore | Scripture Guide</b>\n"
-            "<blockquote>Theo helps you read Scripture, save verses, and receive a daily verse.\n\n"
-            "<b>Theodore Features & Commands</b>\n"
-            "• 🔍 <b>Search Scripture:</b> Type any reference in chat (e.g. John 3:16).\n"
-            "• 🔖 <b>Saved Verses:</b> View your saved bookmarks.\n"
-            "• <b>/translation:</b> Choose KJV, ASV, WEB, or BBE.\n"
-            "• <b>/subscribe:</b> Receive Daily Verses every morning at 6:00 AM.\n"
-            "• <b>/unsubscribe:</b> Pause daily verse notifications.</blockquote>"
+            "<b>How to use Theo</b>\n"
+            "<blockquote>• <b>Look up a verse:</b> Send any reference (e.g. <code>Psalm 23:1-6</code>)\n"
+            "• <b>Saved Verses:</b> View your bookmarked passages\n"
+            "• <b>/translation:</b> Switch between KJV, ASV, WEB, and BBE\n"
+            "• <b>/subscribe</b> or <b>/unsubscribe:</b> Manage your 6:00 AM daily verse</blockquote>"
         )
         await message.answer(
             help_text,
@@ -348,10 +344,7 @@ def build_theo_router(description: str) -> Router:
         if is_callback:
             await event.answer()
 
-        prompt_text = (
-            "<b>🌐 Select Bible Translation</b>\n\n"
-            "Choose your preferred Bible translation below or use <code>/translation KJV</code>:"
-        )
+        prompt_text = "<b>🌐 Choose your preferred Bible translation:</b>"
         markup = build_translation_selection_keyboard()
         await message.answer(prompt_text, parse_mode="HTML", reply_markup=markup)
 
@@ -371,9 +364,9 @@ def build_theo_router(description: str) -> Router:
         state["translation"] = trans_code
         await services.users.set_user_state(user["id"], "theo", state)
 
-        await callback.answer(f"Personal translation set to {trans_code.upper()}!")
+        await callback.answer(f"Translation updated to {trans_code.upper()}.")
         await callback.message.edit_text(
-            f"✅ Personal translation updated to <b>{trans_code.upper()}</b>.",
+            f"✅ Translation updated to <b>{trans_code.upper()}</b>.",
             parse_mode="HTML"
         )
 
@@ -385,7 +378,7 @@ def build_theo_router(description: str) -> Router:
         parts = message.text.split(maxsplit=1) if message.text else []
         if len(parts) < 2:
             await message.answer(
-                "Please specify a translation. Example: <code>/translation KJV</code>",
+                "Choose your preferred Bible translation:",
                 parse_mode="HTML",
                 reply_markup=build_translation_selection_keyboard()
             )
@@ -402,7 +395,8 @@ def build_theo_router(description: str) -> Router:
         state["translation"] = translation
         await services.users.set_user_state(user["id"], "theo", state)
         await message.answer(
-            f"Theo will now use {translation.upper()} for your personal messages.",
+            f"✅ Translation updated to <b>{translation.upper()}</b>.",
+            parse_mode="HTML",
             reply_markup=build_theo_reply_keyboard(),
         )
 
@@ -418,7 +412,7 @@ def build_theo_router(description: str) -> Router:
         existing_sub = await services.users.get_subscription(user["id"], "theo", "daily_devotional")
         if existing_sub and existing_sub.get("enabled"):
             await message.answer(
-                "ℹ️ You are already subscribed to Theo's Daily Verse of the Day.",
+                "You're already subscribed to the 6:00 AM Daily Verse.",
                 reply_markup=build_theo_reply_keyboard(),
             )
             return
@@ -430,7 +424,7 @@ def build_theo_router(description: str) -> Router:
             enabled=True,
         )
         await message.answer(
-            "✅ You are now subscribed to Theo's Daily Verse of the Day. You will receive it daily at 6:00 AM.",
+            "✅ Subscribed! You'll receive a fresh verse every morning at 6:00 AM.",
             reply_markup=build_theo_reply_keyboard(),
         )
 
@@ -447,7 +441,7 @@ def build_theo_router(description: str) -> Router:
             enabled=False,
         )
         await message.answer(
-            "Paused your daily verse subscription. Use /subscribe anytime to resume!",
+            "Daily verse reminders are paused. Send /subscribe anytime to turn them back on.",
             reply_markup=build_theo_reply_keyboard(),
         )
 
