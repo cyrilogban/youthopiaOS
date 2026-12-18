@@ -294,7 +294,7 @@ def build_theo_router(description: str) -> Router:
 
         votd_service = VOTDService(services.supabase)
         tasks = [
-            votd_service.fetch_bible_text(v["reference"], translation)
+            votd_service.fetch_bible_text(v.get("verse_reference") or v.get("reference"), translation)
             for v in page_verses
         ]
         fetched_texts = await asyncio.gather(*tasks, return_exceptions=True)
@@ -302,7 +302,7 @@ def build_theo_router(description: str) -> Router:
         parts = [f"<b>🔖 My Saved Verses</b> (Page {page} of {total_pages})"]
 
         for v, text in zip(page_verses, fetched_texts):
-            ref = v["reference"]
+            ref = v.get("verse_reference") or v.get("reference")
             if isinstance(text, Exception) or not text:
                 text = "Could not fetch verse text."
 
@@ -454,11 +454,18 @@ def build_theo_router(description: str) -> Router:
     ) -> None:
         user = await services.identity.resolve_telegram_user(callback.from_user)
         reference = callback_data.reference.replace("_", " ")
+        translation = (callback_data.trans or "kjv").lower()
+        try:
+            text = await VOTDService(services.supabase).fetch_bible_text(reference, translation)
+        except Exception:
+            text = None
         saved = await services.users.save_verse(
             user_id=user["id"],
             bot_name="theo",
             reference=reference,
-            category=callback_data.category
+            category=callback_data.category,
+            verse_text=text or "",
+            translation=translation.upper(),
         )
         if saved:
             await callback.answer("Verse saved to your bookmarks!", show_alert=True)

@@ -88,7 +88,7 @@ class RankScoreService:
         if not users:
             return 0
 
-        saved = await self._safe(self._count_rows, "user_saved_verses", "user_id") or {}
+        saved = await self._safe(self._count_rows, "saved_verses", "user_id") or {}
         quiz = await self._safe(self._quiz_counts) or {}
         events = await self._safe(self._event_counts) or {}
         subscribed = await self._safe(self._theo_subscribers) or set()

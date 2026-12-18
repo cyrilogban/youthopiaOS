@@ -6,9 +6,21 @@ untrusted input on parse and serializes responses for free.
 """
 from __future__ import annotations
 
+from typing import Literal
 from urllib.parse import parse_qsl
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+ALLOWED_TRANSLATIONS: tuple[str, ...] = ("KJV", "ASV", "WEB", "BBE")
+TranslationCode = Literal["KJV", "ASV", "WEB", "BBE"]
+
+
+def normalize_translation_code(value: str | None) -> str:
+    """Return an allowed uppercase translation code, or raise ValueError."""
+    code = (value or "").strip().upper()
+    if code not in ALLOWED_TRANSLATIONS:
+        raise ValueError(f"Unsupported translation: {value!r}")
+    return code
 
 
 class TelegramUser(BaseModel):
@@ -40,48 +52,21 @@ class TelegramUser(BaseModel):
 
 
 class UserProfile(BaseModel):
-    """The public YouThopiaOS profile for a verified user."""
+    """The Theo profile for a verified user (archived community metrics are gone)."""
 
     display_name: str | None = None
-    engagement_level: str = ""
-    total_xp: int = 0
-    level: int = 1
-    trust_score: int = 100
-    quizzes_played: int = 0
-    accuracy_pct: int = 100
-    rank_score: int = 0
-    rank_title: str = "YouTopian Seeker"
-    rank_tier: str = "Entry Level"
-    rank_badge_color: str = "#D98A95"
-    rank_emoji: str = "🌸"
 
 
 class UserSettings(BaseModel):
     """User preferences stored in Supabase."""
 
-    translation: str = "KJV"
+    translation: TranslationCode = "KJV"
     daily_devotional: bool = True
 
-
-class LeaderboardItem(BaseModel):
-    """Top community member entry on the leaderboard."""
-
-    display_name: str | None = None
-    total_xp: int
-    level: int
-    rank_title: str = "YouTopian Seeker"
-    rank_badge_color: str = "#D98A95"
-    rank_emoji: str = "🌸"
-
-
-class EventItem(BaseModel):
-    """Community event entry."""
-
-    id: str | None = None
-    title: str
-    starts_at: str
-    category: str | None = "Community Gathering"
-    location: str | None = "Telegram Main Channel"
+    @field_validator("translation", mode="before")
+    @classmethod
+    def _normalize_translation(cls, value: object) -> str:
+        return normalize_translation_code(value if isinstance(value, str) else None)
 
 
 class VotdItem(BaseModel):
@@ -90,14 +75,6 @@ class VotdItem(BaseModel):
     reference: str
     text: str
     translation: str = "KJV"
-
-
-class CommunityStats(BaseModel):
-    """Community-wide aggregate statistics."""
-
-    total_members: int = 0
-    active_groups: int = 0
-    quizzes_played: int = 0
 
 
 class FeaturedVerseItem(BaseModel):
@@ -109,16 +86,24 @@ class FeaturedVerseItem(BaseModel):
     style_override: int | None = None
 
 
-class SaveVerseRequest(BaseModel):
-    verse_reference: str
-    verse_text: str
-    translation: str = "KJV"
+class VerseReferenceRequest(BaseModel):
+    verse_reference: str = Field(min_length=1, max_length=120)
 
 
-class LikeVerseRequest(BaseModel):
-    verse_reference: str
+class SaveVerseRequest(VerseReferenceRequest):
+    verse_text: str = Field(min_length=1, max_length=4000)
+    translation: TranslationCode = "KJV"
+
+    @field_validator("translation", mode="before")
+    @classmethod
+    def _normalize_translation(cls, value: object) -> str:
+        return normalize_translation_code(value if isinstance(value, str) else None)
 
 
-class ShareVerseRequest(BaseModel):
-    verse_reference: str
+class LikeVerseRequest(VerseReferenceRequest):
+    pass
+
+
+class ShareVerseRequest(VerseReferenceRequest):
+    pass
 

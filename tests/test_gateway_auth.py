@@ -17,6 +17,7 @@ def _isolated_auth_env(monkeypatch):
     """Pin one trusted token and force development mode for every test."""
     monkeypatch.setattr("gateway.app.auth.BOT_TOKENS", {"test": TEST_TOKEN})
     monkeypatch.setattr("gateway.app.auth.IS_PRODUCTION", False)
+    monkeypatch.setattr("gateway.app.auth.ALLOW_DEV_MOCK", True)
 
 
 def _create_valid_init_data(bot_token: str, user_dict: dict, auth_date: int | None = None) -> str:
@@ -105,3 +106,61 @@ def test_require_telegram_user_dev_mock_bypass_rejected_in_production(monkeypatc
     with pytest.raises(HTTPException) as exc_info:
         require_telegram_user(header)
     assert exc_info.value.status_code == 401
+
+
+def test_require_telegram_user_dev_mock_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.setattr("gateway.app.auth.ALLOW_DEV_MOCK", False)
+    header = (
+        "tma user=%7B%22id%22%3A777%2C%22first_name%22%3A%22DevUser%22%7D"
+        f"&auth_date={int(time.time())}&hash=dev-mock-hash"
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        require_telegram_user(header)
+    assert exc_info.value.status_code == 401
+
+
+def test_require_telegram_user_stale_after_one_hour():
+    stale_date = int(time.time()) - 3601
+    raw_data = _create_valid_init_data(TEST_TOKEN, {"id": 12345, "first_name": "Test"}, auth_date=stale_date)
+    with pytest.raises(HTTPException) as exc_info:
+        require_telegram_user(f"tma {raw_data}")
+    assert exc_info.value.status_code == 401
+
+
+def test_is_fresh_boundaries():
+    from gateway.app.validator import is_fresh
+
+    now = 2_000_000_000
+    base = f"user=%7B%22id%22%3A1%7D&auth_date={now - 3600}&hash=x"
+    assert is_fresh(base, max_age_seconds=3600, now_ts=now) is True
+
+    just_stale = f"user=%7B%22id%22%3A1%7D&auth_date={now - 3601}&hash=x"
+    assert is_fresh(just_stale, max_age_seconds=3600, now_ts=now) is False
+
+    # Future-dated authentic payloads are accepted on purpose (clock skew).
+    future = f"user=%7B%22id%22%3A1%7D&auth_date={now + 120}&hash=x"
+    assert is_fresh(future, max_age_seconds=3600, now_ts=now) is True
+
+    assert is_fresh("user=%7B%22id%22%3A1%7D&hash=x", max_age_seconds=3600, now_ts=now) is False
+    assert is_fresh("user=%7B%22id%22%3A1%7D&auth_date=nope&hash=x", max_age_seconds=3600, now_ts=now) is False
+
+
+@pytest.mark.parametrize(
+    ("env_value", "render_flag", "expected"),
+    [
+        ("production", None, True),
+        ("prod", None, True),
+        ("staging", None, True),      # unknown value fails closed
+        ("prodution", None, True),    # typo fails closed
+        ("development", "1", True),   # dev explicitly set on Render is still production
+        ("dev", "1", True),
+        ("development", None, False),
+        ("dev", None, False),
+        ("", "1", True),              # unset + Render => production
+        ("", None, False),            # unset + local => development
+    ],
+)
+def test_resolve_is_production_fails_closed(env_value, render_flag, expected):
+    from shared.config.settings import resolve_is_production
+
+    assert resolve_is_production(env_value, render_flag) is expected

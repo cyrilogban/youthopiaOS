@@ -63,6 +63,7 @@ export const TheoHome: React.FC = () => {
         timeLabel: 'Today',
         body: `“${votd.text}”`,
         reference: `${votd.reference} · ${votd.translation}`,
+        saveReference: votd.reference,
         translation: votd.translation,
         verseStyle: true,
       }

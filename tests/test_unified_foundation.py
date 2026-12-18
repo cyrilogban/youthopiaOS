@@ -24,6 +24,7 @@ class FakeSupabaseGateway:
             "user_subscriptions": {},
             "xp_transactions": {},
             "user_levels": {},
+            "saved_verses": {},
         }
         self.counter = 0
 
@@ -131,15 +132,18 @@ def test_level_calculation_floor():
     assert calculate_level(100) == 2
 
 
-def test_eddy_token_falls_back_to_ed_env(monkeypatch):
+def test_config_only_loads_theo_and_ignores_archived_bot_tokens(monkeypatch):
     monkeypatch.setattr("core.config.load_dotenv", lambda *a, **k: None)
-    monkeypatch.setenv("ED_BOT_TOKEN", "token-from-ed")
-    monkeypatch.delenv("EDIE_BOT_TOKEN", raising=False)
-    monkeypatch.delenv("EDDY_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("THEO_BOT_TOKEN", "token-theo")
+    monkeypatch.setenv("LUSY_BOT_TOKEN", "token-lusy")
+    monkeypatch.setenv("PETE_BOT_TOKEN", "token-pete")
+    monkeypatch.setenv("EDDY_BOT_TOKEN", "token-eddy")
+    monkeypatch.setenv("SUSY_BOT_TOKEN", "token-susy")
 
     config = load_config()
 
-    assert config.bots["eddy"].token == "token-from-ed"
+    assert set(config.bots) == {"theo"}
+    assert config.bots["theo"].token == "token-theo"
 
 
 @pytest.mark.asyncio
@@ -226,6 +230,34 @@ async def test_group_message_registers_chat_and_default_bot_settings():
     assert membership["status"] == "active"
     assert membership["enabled"] is True
     assert settings["settings"] == {"translation": "kjv"}
+
+
+@pytest.mark.asyncio
+async def test_user_service_saves_verses_to_canonical_saved_verses_table():
+    db = FakeSupabaseGateway()
+    service = UserService(db)
+    user = await service.create_user(display_name="Grace")
+
+    first = await service.save_verse(
+        user_id=user["id"],
+        reference="John 3:16",
+        verse_text="For God so loved the world...",
+        translation="kjv",
+    )
+    duplicate = await service.save_verse(
+        user_id=user["id"],
+        reference="John 3:16",
+        verse_text="For God so loved the world...",
+        translation="KJV",
+    )
+
+    assert first is True
+    assert duplicate is False
+    rows = list(db.tables["saved_verses"].values())
+    assert len(rows) == 1
+    assert rows[0]["user_id"] == user["id"]
+    assert rows[0]["verse_reference"] == "John 3:16"
+    assert rows[0]["translation"] == "KJV"
 
 
 @pytest.mark.asyncio

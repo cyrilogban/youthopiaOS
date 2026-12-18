@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAppData } from '../../context/AppData';
 import { getRawInitData } from '../../services/telegram';
-import { fetchSettings, updateSettings } from '../../services/api';
-import { getSavedVerses } from '../../services/savedVerses';
+import { fetchSavedVerses, fetchSettings, updateSettings } from '../../services/api';
 import { Card, Pill, SectionTitle, SegmentedControl } from '../../components/ui';
 
 type TranslationCode = 'KJV' | 'ASV' | 'WEB' | 'BBE';
@@ -19,11 +18,15 @@ export const TheoProfile: React.FC = () => {
   const [savedCount, setSavedCount] = useState(0);
 
   useEffect(() => {
-    setSavedCount(getSavedVerses().length);
     let cancelled = false;
     void (async () => {
-      const settings = await fetchSettings(getRawInitData());
+      const rawInitData = getRawInitData();
+      const [settings, saved] = await Promise.all([
+        fetchSettings(rawInitData),
+        fetchSavedVerses(rawInitData),
+      ]);
       if (cancelled) return;
+      setSavedCount(saved.length);
       if (TRANSLATIONS.includes(settings.translation as TranslationCode)) {
         setTranslation(settings.translation as TranslationCode);
       }

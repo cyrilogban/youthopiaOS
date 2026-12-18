@@ -74,7 +74,7 @@ export const TheoSaved: React.FC = () => {
             <VerseCard
               key={verse.id || verse.verse_reference}
               reference={verse.verse_reference}
-              text={verse.verse_text}
+              text={verse.verse_text || verse.verse_reference}
               translation={verse.translation || 'KJV'}
               label="Saved"
               initialLiked={likedRefs.has(verse.verse_reference)}

@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { isVerseSaved, toggleSavedVerse } from '../../services/savedVerses';
 import { copyText, shareText } from '../../services/share';
+import { getRawInitData } from '../../services/telegram';
+import { fetchSavedVerses, saveVerse, unsaveVerse } from '../../services/api';
 
 export type PostType = 'Verse' | 'Affirmation' | 'Prayer' | 'Card';
 
@@ -12,6 +14,8 @@ export interface FeedPostData {
   timeLabel: string;
   body: string;
   reference?: string;
+  /** Clean Bible reference used for server-side bookmarking (Verse posts only). */
+  saveReference?: string;
   translation?: string;
   verseStyle?: boolean;
   visual?: { eyebrow: string; text: string; reference?: string };
@@ -45,20 +49,58 @@ const CopyIcon = (
 );
 
 export const FeedPost: React.FC<{ post: FeedPostData }> = ({ post }) => {
-  const [saved, setSaved] = useState(() => isVerseSaved(post.id));
+  const rawInitData = getRawInitData();
+  const serverBacked = post.type === 'Verse' && Boolean(post.saveReference);
+  const [saved, setSaved] = useState(() => (serverBacked ? false : isVerseSaved(post.id)));
+  const [saveBusy, setSaveBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // For Verse posts, load the bookmark state from the shared backend so it
+  // matches the Bible tab, Saved tab, and Theo bot.
+  useEffect(() => {
+    if (!serverBacked || !post.saveReference) return;
+    let cancelled = false;
+    void (async () => {
+      const list = await fetchSavedVerses(rawInitData);
+      if (!cancelled) {
+        setSaved(list.some((v) => v.verse_reference === post.saveReference));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [rawInitData, serverBacked, post.saveReference]);
 
   const plainText = post.reference ? `${post.body}\n${post.reference}` : post.body;
 
-  const onSave = () => {
-    const result = toggleSavedVerse({
-      id: post.id,
-      reference: post.reference ?? post.type,
-      text: post.body,
-      translation: post.translation ?? '',
-      savedAt: Date.now(),
-    });
-    setSaved(result.saved);
+  const onSave = async () => {
+    if (saveBusy) return;
+    if (!serverBacked || !post.saveReference) {
+      // Affirmations / prayers / cards stay in the local device store.
+      const result = toggleSavedVerse({
+        id: post.id,
+        reference: post.reference ?? post.type,
+        text: post.body,
+        translation: post.translation ?? '',
+        savedAt: Date.now(),
+      });
+      setSaved(result.saved);
+      return;
+    }
+
+    const nextState = !saved;
+    setSaveBusy(true);
+    setSaved(nextState);
+    const cleanText = post.body.replace(/^[“"]+|[”"]+$/g, '').trim();
+    const ok = nextState
+      ? await saveVerse(rawInitData, {
+          verse_reference: post.saveReference,
+          verse_text: cleanText || post.saveReference,
+          translation: post.translation || 'KJV',
+        })
+      : await unsaveVerse(rawInitData, post.saveReference);
+    if (!ok) setSaved(!nextState);
+    setSaveBusy(false);
   };
 
   const onShare = () => {
@@ -105,7 +147,7 @@ export const FeedPost: React.FC<{ post: FeedPostData }> = ({ post }) => {
 
 
       <div className="post-actions">
-        <button className={`post-action${saved ? ' is-active' : ''}`} onClick={onSave} aria-pressed={saved}>
+        <button className={`post-action${saved ? ' is-active' : ''}`} onClick={() => void onSave()} aria-pressed={saved} disabled={saveBusy}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {BookmarkIcon}
           </svg>

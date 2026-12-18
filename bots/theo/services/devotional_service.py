@@ -60,8 +60,15 @@ class VOTDService:
 
     async def fetch_bible_text(self, reference: str, translation: str = "kjv") -> Optional[str]:
         """Fetches the actual text of the verse from bible-api.com."""
-        # bible-api.com supports standard references like "John 3:16"
-        url = f"https://bible-api.com/{reference}?translation={translation}"
+        from urllib.parse import quote, urlencode
+
+        code = (translation or "").strip().lower()
+        if code not in {"kjv", "asv", "web", "bbe"}:
+            return None
+        # bible-api.com supports standard references like "John 3:16"; quote the
+        # DB/user-provided reference and translation so they stay path/query-safe.
+        safe_reference = quote(reference.strip(), safe="")
+        url = f"https://bible-api.com/{safe_reference}?{urlencode({'translation': code})}"
         
         timeout = aiohttp.ClientTimeout(total=10)
         async with aiohttp.ClientSession(timeout=timeout) as session:

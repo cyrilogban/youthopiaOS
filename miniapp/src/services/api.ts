@@ -66,16 +66,6 @@ export async function fetchVerifiedUser(rawInitData: string | null): Promise<Ver
 
 interface GatewayProfile {
   display_name?: string | null;
-  engagement_level?: string;
-  total_xp?: number;
-  level?: number;
-  trust_score?: number | null;
-  quizzes_played?: number | null;
-  accuracy_pct?: number | null;
-  rank_title?: string | null;
-  rank_tier?: string | null;
-  rank_badge_color?: string | null;
-  rank_emoji?: string | null;
 }
 
 export type ProfileResult =
@@ -87,16 +77,6 @@ export type ProfileResult =
 function mapGatewayProfile(p: GatewayProfile): UserProfile {
   return {
     displayName: p.display_name ?? undefined,
-    engagementLevel: p.engagement_level ?? '',
-    totalXp: p.total_xp ?? 0,
-    level: p.level ?? 1,
-    trustScore: p.trust_score ?? 100,
-    quizzesPlayed: p.quizzes_played ?? 0,
-    accuracyPct: p.accuracy_pct ?? 100,
-    rankTitle: p.rank_title ?? undefined,
-    rankTier: p.rank_tier ?? undefined,
-    rankBadgeColor: p.rank_badge_color ?? undefined,
-    rankEmoji: p.rank_emoji ?? undefined,
   };
 }
 
@@ -169,58 +149,6 @@ export async function updateSettings(
   }
 }
 
-export interface LeaderboardItem {
-  displayName?: string;
-  totalXp: number;
-  level: number;
-  rankTitle?: string;
-  rankBadgeColor?: string;
-  rankEmoji?: string;
-}
-
-export async function fetchLeaderboard(): Promise<LeaderboardItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_URL}/api/leaderboard`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.map((item: any) => ({
-      displayName: item.display_name ?? undefined,
-      totalXp: item.total_xp,
-      level: item.level,
-      rankTitle: item.rank_title ?? undefined,
-      rankBadgeColor: item.rank_badge_color ?? undefined,
-      rankEmoji: item.rank_emoji ?? undefined,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-export interface EventItem {
-  id?: string;
-  title: string;
-  startsAt: string;
-  category?: string;
-  location?: string;
-}
-
-export async function fetchEvents(): Promise<EventItem[]> {
-  try {
-    const res = await fetch(`${GATEWAY_URL}/api/events`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.map((item: any) => ({
-      id: item.id,
-      title: item.title,
-      startsAt: item.starts_at,
-      category: item.category,
-      location: item.location,
-    }));
-  } catch {
-    return [];
-  }
-}
-
 export interface VotdItem {
   reference: string;
   text: string;
@@ -246,32 +174,6 @@ export async function fetchVotd(translation: string = 'KJV'): Promise<VotdItem> 
   }
 }
 
-export interface CommunityStats {
-  totalMembers: number;
-  activeGroups: number;
-  quizzesPlayed: number;
-}
-
-export async function fetchCommunityStats(): Promise<CommunityStats> {
-  try {
-    const res = await fetch(`${GATEWAY_URL}/api/community/stats`);
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    return {
-      totalMembers: data.total_members ?? 0,
-      activeGroups: data.active_groups ?? 0,
-      quizzesPlayed: data.quizzes_played ?? 0,
-    };
-  } catch {
-    return {
-      totalMembers: 0,
-      activeGroups: 0,
-      quizzesPlayed: 0,
-    };
-  }
-}
-
-// -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
 // Theo Bible Feed API — Featured, Saved, Likes, and Share tracking
 // -----------------------------------------------------------------------------
@@ -287,7 +189,7 @@ export interface FeaturedVerse {
 
 export interface SavedVerseRow {
   id?: string;
-  user_id: number;
+  user_id: string;
   verse_reference: string;
   verse_text: string;
   translation: string;
@@ -349,7 +251,7 @@ export async function unsaveVerse(
         'Content-Type': 'application/json',
         Authorization: `tma ${rawInitData}`,
       },
-      body: JSON.stringify({ verse_reference, verse_text: '' }),
+      body: JSON.stringify({ verse_reference }),
     });
     return res.ok;
   } catch {

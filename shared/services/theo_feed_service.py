@@ -26,14 +26,14 @@ class TheoFeedService:
 
         return await asyncio.to_thread(run)
 
-    async def get_saved_verses(self, telegram_id: int) -> list[dict[str, Any]]:
-        """Fetch bookmarked verses for a user from Supabase."""
+    async def get_saved_verses(self, user_id: str) -> list[dict[str, Any]]:
+        """Fetch bookmarked verses for a canonical users.id UUID from Supabase."""
         def run():
             response = (
                 self.db._client()
                 .table("saved_verses")
                 .select("*")
-                .eq("user_id", telegram_id)
+                .eq("user_id", user_id)
                 .order("saved_at", desc=True)
                 .execute()
             )
@@ -42,16 +42,16 @@ class TheoFeedService:
         return await asyncio.to_thread(run)
 
     async def save_verse(
-        self, telegram_id: int, verse_reference: str, verse_text: str, translation: str = "KJV"
+        self, user_id: str, verse_reference: str, verse_text: str, translation: str = "KJV"
     ) -> dict[str, Any]:
-        """Save/bookmark a verse for a user in Supabase."""
+        """Save/bookmark a verse for a canonical users.id UUID in Supabase."""
         def run():
+            client = self.db._client()
             # Check if already saved
             existing = (
-                self.db._client()
-                .table("saved_verses")
+                client.table("saved_verses")
                 .select("*")
-                .eq("user_id", telegram_id)
+                .eq("user_id", user_id)
                 .eq("verse_reference", verse_reference)
                 .limit(1)
                 .execute()
@@ -60,28 +60,31 @@ class TheoFeedService:
                 return existing.data[0]
 
             response = (
-                self.db._client()
-                .table("saved_verses")
-                .insert({
-                    "user_id": telegram_id,
-                    "verse_reference": verse_reference,
-                    "verse_text": verse_text,
-                    "translation": translation,
-                })
+                client.table("saved_verses")
+                .upsert(
+                    {
+                        "user_id": user_id,
+                        "verse_reference": verse_reference,
+                        "verse_text": verse_text,
+                        "translation": (translation or "KJV").strip().upper(),
+                    },
+                    on_conflict="user_id,verse_reference",
+                    ignore_duplicates=True,
+                )
                 .execute()
             )
             return response.data[0] if response.data else {}
 
         return await asyncio.to_thread(run)
 
-    async def unsave_verse(self, telegram_id: int, verse_reference: str) -> bool:
-        """Remove a saved verse for a user."""
+    async def unsave_verse(self, user_id: str, verse_reference: str) -> bool:
+        """Remove a saved verse for a canonical users.id UUID."""
         def run():
             response = (
                 self.db._client()
                 .table("saved_verses")
                 .delete()
-                .eq("user_id", telegram_id)
+                .eq("user_id", user_id)
                 .eq("verse_reference", verse_reference)
                 .execute()
             )

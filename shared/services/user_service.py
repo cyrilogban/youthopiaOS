@@ -90,39 +90,60 @@ class UserService:
     async def set_engagement_level(self, user_id: str, level: str) -> None:
         await self.db.update_by_id("users", user_id, {"engagement_level": level})
 
-    async def save_verse(self, user_id: str, bot_name: str, reference: str, category: str = "general") -> bool:
-        """Saves a verse for a user. Returns True if saved, False if already exists."""
+    async def save_verse(
+        self,
+        user_id: str,
+        reference: str,
+        *,
+        bot_name: str = "theo",
+        category: str = "general",
+        verse_text: str = "",
+        translation: str = "KJV",
+    ) -> bool:
+        """Save a verse to the canonical `saved_verses` table (keyed by users.id).
+
+        `bot_name` and `category` are accepted for backward compatibility with
+        bot callbacks but no longer stored (Theo-only, unified with the Mini App).
+        Returns True if newly saved, False if already saved or on error.
+        """
         try:
-            result = await self.db.upsert(
-                "user_saved_verses",
+            existing = await self.db.find_one_multi(
+                "saved_verses",
+                {"user_id": user_id, "verse_reference": reference},
+            )
+            if existing:
+                return False
+            await self.db.upsert(
+                "saved_verses",
                 {
                     "user_id": user_id,
-                    "bot_name": bot_name,
-                    "reference": reference,
-                    "category": category,
+                    "verse_reference": reference,
+                    "verse_text": verse_text or "",
+                    "translation": (translation or "KJV").strip().upper(),
                 },
-                on_conflict="user_id,bot_name,reference",
+                on_conflict="user_id,verse_reference",
             )
-            # If the upsert succeeded without error, it's saved.
-            # Upsert will overwrite if exists, but we can return True safely for this design.
             return True
         except Exception:
             return False
 
-    async def get_saved_verses(self, user_id: str, bot_name: str) -> list[dict]:
-        """Returns the user's saved verses ordered by saved_at descending."""
+    async def get_saved_verses(self, user_id: str, bot_name: str = "theo") -> list[dict]:
+        """Return the user's saved verses from canonical `saved_verses`, newest first."""
         import asyncio
         def run() -> list[dict]:
             response = (
                 self.db._client()
-                .table("user_saved_verses")
+                .table("saved_verses")
                 .select("*")
                 .eq("user_id", user_id)
-                .eq("bot_name", bot_name)
                 .order("saved_at", desc=True)
                 .execute()
             )
-            return response.data or []
+            rows = response.data or []
+            # Compatibility alias: existing bot UI reads row["reference"].
+            for row in rows:
+                row.setdefault("reference", row.get("verse_reference"))
+            return rows
         return await asyncio.to_thread(run)
 
     async def set_subscription(

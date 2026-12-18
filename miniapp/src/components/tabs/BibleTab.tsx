@@ -381,7 +381,7 @@ export const BibleTab: React.FC = () => {
                 <VerseCard
                   key={sv.id || sv.verse_reference}
                   reference={sv.verse_reference}
-                  text={sv.verse_text}
+                  text={sv.verse_text || sv.verse_reference}
                   translation={sv.translation || 'KJV'}
                   label="Saved"
                   initialLiked={likedRefs.has(sv.verse_reference)}

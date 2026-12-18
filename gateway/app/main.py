@@ -12,16 +12,20 @@ Exposes:
 """
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime
 from functools import lru_cache
 import os
+import time
 from typing import Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from bots.theo.services.devotional_service import VOTDService, WAT_TZ
 from gateway.app.auth import require_telegram_user
+from gateway.app.rate_limit import require_telegram_user_rate_limited
 from gateway.app.models import (
     FeaturedVerseItem,
     LikeVerseRequest,
@@ -30,7 +34,9 @@ from gateway.app.models import (
     TelegramUser,
     UserProfile,
     UserSettings,
+    VerseReferenceRequest,
     VotdItem,
+    normalize_translation_code,
 )
 from shared.config.settings import settings
 from shared.db.supabase import SupabaseGateway
@@ -97,7 +103,7 @@ def get_theo_feed_service() -> TheoFeedService:
 
 
 
-@app.get("/profile", response_model_exclude_defaults=True)
+@app.get("/profile")
 async def profile(
     user: TelegramUser = Depends(require_telegram_user),
     service: UserService = Depends(get_user_service),
@@ -128,7 +134,10 @@ async def get_settings(
     state = await service.get_user_state(user_id, "theo")
     sub = await service.get_subscription(user_id, "theo", "daily_devotional")
 
-    translation = state.get("translation", "KJV").upper()
+    try:
+        translation = normalize_translation_code(state.get("translation", "KJV"))
+    except ValueError:
+        translation = "KJV"
     daily_devotional = sub.get("enabled", True) if sub else True
 
     return UserSettings(translation=translation, daily_devotional=daily_devotional)
@@ -137,7 +146,7 @@ async def get_settings(
 @app.put("/api/settings")
 async def update_settings(
     new_settings: UserSettings,
-    user: TelegramUser = Depends(require_telegram_user),
+    user: TelegramUser = Depends(require_telegram_user_rate_limited),
     service: UserService = Depends(get_user_service),
 ) -> UserSettings:
     """Update the verified caller's saved settings in Supabase."""
@@ -160,31 +169,66 @@ async def update_settings(
     return UserSettings(translation=clean_trans.upper(), daily_devotional=new_settings.daily_devotional)
 
 
+_VOTD_CACHE_TTL_SECONDS = 3600
+_votd_cache: dict[str, tuple[float, VotdItem]] = {}
+
+
 @app.get("/api/votd")
 async def get_votd(
     translation: str = "KJV",
     service: UserService = Depends(get_user_service),
 ) -> VotdItem:
-    """Return today's active Verse of the Day dynamically from Supabase + Bible API."""
-    clean_trans = translation.lower()
+    """Return today's active Verse of the Day dynamically from Supabase + Bible API.
+
+    The text is cached in-process for an hour per (WAT day, translation) so the
+    public endpoint does not hit bible-api.com on every Mini App load.
+    """
     try:
-        from bots.theo.services.devotional_service import VOTDService
+        clean_trans = normalize_translation_code(translation)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Unsupported translation")
+
+    today = datetime.now(WAT_TZ).date().isoformat()
+    cache_key = f"{today}:{clean_trans}"
+    now = time.monotonic()
+    cached = _votd_cache.get(cache_key)
+    if cached and now - cached[0] < _VOTD_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    # Drop stale days so the cache stays tiny (max 4 entries per day).
+    for key in [k for k in _votd_cache if not k.startswith(f"{today}:")]:
+        _votd_cache.pop(key, None)
+
+    try:
         votd_svc = VOTDService(service.db)
         item = await votd_svc.get_todays_reference()
         ref = item.get("reference", "John 14:27") if item else "John 14:27"
 
         text = await votd_svc.fetch_bible_text(ref, translation=clean_trans)
         if text:
-            return VotdItem(reference=ref, text=text, translation=translation.upper())
+            result = VotdItem(reference=ref, text=text, translation=clean_trans)
+            _votd_cache[cache_key] = (now, result)
+            return result
     except Exception as e:
         print(f"Warning in /api/votd: {e}")
 
-    # Fallback default if external API is unreachable
+    # Fallback default if external API is unreachable (not cached)
     return VotdItem(
         reference="John 14:27",
         text="Peace I leave with you, my peace I give unto you: not as the world giveth, give I unto you. Let not your heart be troubled, neither let it be afraid.",
-        translation=translation.upper(),
+        translation=clean_trans,
     )
+
+
+async def _get_user_uuid(user: TelegramUser, users: UserService) -> str:
+    """Resolve/create the canonical `users.id` UUID for a verified Telegram user."""
+    row = await users.get_or_create_from_telegram({
+        "telegram_id": user.id,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "username": user.username,
+    })
+    return row["id"]
 
 
 @app.get("/api/theo/featured")
@@ -209,21 +253,25 @@ async def get_theo_featured(
 @app.get("/api/theo/saved")
 async def get_theo_saved(
     user: TelegramUser = Depends(require_telegram_user),
+    users: UserService = Depends(get_user_service),
     feed_svc: TheoFeedService = Depends(get_theo_feed_service),
 ) -> list[dict[str, Any]]:
     """Return all saved/bookmarked verses for the verified caller."""
-    return await feed_svc.get_saved_verses(user.id)
+    user_uuid = await _get_user_uuid(user, users)
+    return await feed_svc.get_saved_verses(user_uuid)
 
 
 @app.post("/api/theo/saved")
 async def save_theo_verse(
     req: SaveVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user),
+    user: TelegramUser = Depends(require_telegram_user_rate_limited),
+    users: UserService = Depends(get_user_service),
     feed_svc: TheoFeedService = Depends(get_theo_feed_service),
 ) -> dict[str, Any]:
     """Save/bookmark a verse in Supabase for the verified caller."""
+    user_uuid = await _get_user_uuid(user, users)
     return await feed_svc.save_verse(
-        telegram_id=user.id,
+        user_id=user_uuid,
         verse_reference=req.verse_reference,
         verse_text=req.verse_text,
         translation=req.translation,
@@ -232,12 +280,14 @@ async def save_theo_verse(
 
 @app.post("/api/theo/saved/remove")
 async def unsave_theo_verse(
-    req: SaveVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user),
+    req: VerseReferenceRequest,
+    user: TelegramUser = Depends(require_telegram_user_rate_limited),
+    users: UserService = Depends(get_user_service),
     feed_svc: TheoFeedService = Depends(get_theo_feed_service),
 ) -> dict[str, Any]:
     """Remove a bookmarked verse in Supabase for the verified caller."""
-    removed = await feed_svc.unsave_verse(telegram_id=user.id, verse_reference=req.verse_reference)
+    user_uuid = await _get_user_uuid(user, users)
+    removed = await feed_svc.unsave_verse(user_id=user_uuid, verse_reference=req.verse_reference)
     return {"success": removed}
 
 
@@ -253,7 +303,7 @@ async def get_theo_likes(
 @app.post("/api/theo/likes/toggle")
 async def toggle_theo_like(
     req: LikeVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user),
+    user: TelegramUser = Depends(require_telegram_user_rate_limited),
     feed_svc: TheoFeedService = Depends(get_theo_feed_service),
 ) -> dict[str, Any]:
     """Toggle like on a verse in Supabase. Returns {"liked": bool}."""
@@ -264,13 +314,12 @@ async def toggle_theo_like(
 @app.post("/api/theo/share")
 async def log_theo_share(
     req: ShareVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user),
+    user: TelegramUser = Depends(require_telegram_user_rate_limited),
     users: UserService = Depends(get_user_service),
     feed_svc: TheoFeedService = Depends(get_theo_feed_service),
 ) -> dict[str, Any]:
     """Log a verse share event in analytics_events in Supabase."""
-    row = await users.get_or_create_from_telegram({"telegram_id": user.id, "first_name": user.first_name})
-    user_uuid = row["id"]
+    user_uuid = await _get_user_uuid(user, users)
     return await feed_svc.log_share_event(user_uuid=user_uuid, verse_reference=req.verse_reference)
 
 

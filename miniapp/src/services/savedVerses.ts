@@ -1,6 +1,7 @@
 /**
- * Local saved verses store (no backend yet). The Saved tab reads this, and the
- * Save action on feed posts writes to it. Swaps to a gateway endpoint later.
+ * Local store for non-verse Home feed items (Affirmation / Prayer / Card).
+ * Bible verses (Home VOTD, Bible tab) are saved through the gateway into the
+ * canonical `saved_verses` table so they stay in sync with the Theo bot.
  */
 export interface SavedVerse {
   id: string;
