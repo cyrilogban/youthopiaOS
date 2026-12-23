@@ -22,24 +22,7 @@ from public.telegram_accounts ta
 where ta.telegram_id = s.user_id
   and s.user_uuid is null;
 
--- 3. Merge bot-saved rows from legacy user_saved_verses (Theo-only rows).
-do $$
-begin
-    if to_regclass('public.user_saved_verses') is not null then
-        insert into public.saved_verses (user_uuid, verse_reference, verse_text, translation, saved_at)
-        select usv.user_id, usv.reference, '', 'KJV', usv.saved_at
-        from public.user_saved_verses usv
-        where usv.bot_name = 'theo'
-          and not exists (
-              select 1
-              from public.saved_verses s
-              where s.user_uuid = usv.user_id
-                and lower(s.verse_reference) = lower(usv.reference)
-          );
-    end if;
-end $$;
-
--- 4. Abort rather than silently losing rows that cannot be mapped.
+-- 3. Abort rather than silently losing rows that cannot be mapped.
 do $$
 begin
     if exists (select 1 from public.saved_verses where user_uuid is null) then
@@ -47,25 +30,42 @@ begin
     end if;
 end $$;
 
--- 5. De-duplicate per (user_uuid, case-insensitive verse_reference), preferring
+-- 4. Replace the old BIGINT user_id column with the canonical UUID column.
+alter table public.saved_verses drop constraint if exists saved_verses_user_id_fkey;
+alter table public.saved_verses drop column user_id;
+alter table public.saved_verses rename column user_uuid to user_id;
+alter table public.saved_verses alter column user_id set not null;
+
+-- 5. Merge bot-saved rows from legacy user_saved_verses (Theo-only rows).
+do $$
+begin
+    if to_regclass('public.user_saved_verses') is not null then
+        insert into public.saved_verses (user_id, verse_reference, verse_text, translation, saved_at)
+        select usv.user_id, usv.reference, '', 'KJV', usv.saved_at
+        from public.user_saved_verses usv
+        where usv.bot_name = 'theo'
+          and not exists (
+              select 1
+              from public.saved_verses s
+              where s.user_id = usv.user_id
+                and lower(s.verse_reference) = lower(usv.reference)
+          );
+    end if;
+end $$;
+
+-- 6. De-duplicate per (user_id, case-insensitive verse_reference), preferring
 --    rows that have verse text, then the most recent save.
 delete from public.saved_verses s
 using (
     select id,
            row_number() over (
-               partition by user_uuid, lower(verse_reference)
+               partition by user_id, lower(verse_reference)
                order by (coalesce(verse_text, '') <> '') desc, saved_at desc nulls last, id
            ) as rn
     from public.saved_verses
 ) ranked
 where s.id = ranked.id
   and ranked.rn > 1;
-
--- 6. Replace the old BIGINT user_id column with the canonical UUID column.
-alter table public.saved_verses drop constraint if exists saved_verses_user_id_fkey;
-alter table public.saved_verses drop column user_id;
-alter table public.saved_verses rename column user_uuid to user_id;
-alter table public.saved_verses alter column user_id set not null;
 
 -- 7. Uniqueness required for idempotent upserts from bot + Mini App.
 alter table public.saved_verses drop constraint if exists saved_verses_user_reference_key;
