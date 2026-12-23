@@ -259,7 +259,7 @@ def attach_open_app(router: Router, bot_name: str) -> None:
     @router.message(Command("app", "miniapp"))
     async def handle_app_command(message: Message) -> None:
         markup = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="Open App", url=get_bot_identity(bot_name).mini_app_link)
+            InlineKeyboardButton(text="Open App", url=get_bot_identity(bot_name).mini_app_link, style="primary")
         ]])
         text = "Open Theo's Scripture Mini App:" if bot_name == "theo" else (
             "Open <b>YOUTHOPIA BIBLE COMMUNITY</b> Mini App:\n"

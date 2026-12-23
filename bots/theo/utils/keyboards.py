@@ -43,8 +43,8 @@ def build_theo_reply_keyboard() -> ReplyKeyboardMarkup:
 def build_theo_welcome_inline_keyboard() -> InlineKeyboardMarkup:
     """
     Theo /start Welcome Card inline keyboard:
-    [ Open App ]
-    [ 🔍 Search ]  [ 🌐 Translation ]
+    [ Open App ] (primary)
+    [ Search ]  [ Translation ]
     """
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -52,8 +52,8 @@ def build_theo_welcome_inline_keyboard() -> InlineKeyboardMarkup:
                 get_open_app_inline_button("theo"),
             ],
             [
-                InlineKeyboardButton(text="🔍 Search", callback_data="theo_search_scripture"),
-                InlineKeyboardButton(text="🌐 Translation", callback_data="theo_translation_menu"),
+                InlineKeyboardButton(text="Search", callback_data="theo_search_scripture"),
+                InlineKeyboardButton(text="Translation", callback_data="theo_translation_menu"),
             ]
         ]
     )
@@ -76,6 +76,7 @@ def build_verse_actions_keyboard(
             [
                 InlineKeyboardButton(
                     text="Save",
+                    style="success",
                     callback_data=VerseAction(
                         action="save", 
                         category=category, 
@@ -119,10 +120,11 @@ def build_verse_compare_drawer(
     trans_buttons = []
 
     for t in available_trans:
-        label = f"● {t.upper()}" if t.lower() == active_trans.lower() else t.upper()
+        is_active = t.lower() == active_trans.lower()
         trans_buttons.append(
             InlineKeyboardButton(
-                text=label,
+                text=t.upper(),
+                style="primary" if is_active else None,
                 callback_data=VerseAction(
                     action="switch_trans",
                     category=category,
@@ -147,6 +149,7 @@ def build_verse_compare_drawer(
                 ),
                 InlineKeyboardButton(
                     text="Save",
+                    style="success",
                     callback_data=VerseAction(
                         action="save",
                         category=category,

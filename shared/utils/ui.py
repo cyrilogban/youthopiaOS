@@ -22,7 +22,7 @@ MINI_APP_URL = MINI_APP_BASE_URL
 def get_open_app_inline_button(bot_name: Optional[str] = None) -> InlineKeyboardButton:
     """Inline Mini App launcher. Pass a bot name to open that bot's route."""
     url = get_bot_identity(bot_name).mini_app_route_url if bot_name else MINI_APP_URL
-    return InlineKeyboardButton(text="Open App", web_app=WebAppInfo(url=url))
+    return InlineKeyboardButton(text="Open App", web_app=WebAppInfo(url=url), style="primary")
 
 
 # -----------------------------------------------------------------------------

@@ -34,20 +34,29 @@ VALID_TRANSLATIONS = {"kjv", "asv", "web", "bbe"}
 THEO_PHOTO: str | None = None
 
 
-def build_translation_selection_keyboard() -> InlineKeyboardMarkup:
+TRANSLATION_DESCRIPTIONS = (
+    "<b>Choose your preferred Bible translation:</b>\n"
+    "<blockquote>"
+    "<b>KJV</b> — King James Version\n"
+    "<b>ASV</b> — American Standard Version\n"
+    "<b>WEB</b> — World English Bible\n"
+    "<b>BBE</b> — Bible in Basic English"
+    "</blockquote>"
+)
+
+
+def build_translation_selection_keyboard(active_trans: str | None = None) -> InlineKeyboardMarkup:
     """Inline keyboard for selecting Bible translation preference."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="KJV (King James)", callback_data="theo_set_trans_kjv"),
-                InlineKeyboardButton(text="ASV (American Standard)", callback_data="theo_set_trans_asv"),
-            ],
-            [
-                InlineKeyboardButton(text="WEB (World English)", callback_data="theo_set_trans_web"),
-                InlineKeyboardButton(text="BBE (Basic English)", callback_data="theo_set_trans_bbe"),
-            ]
-        ]
-    )
+    active = (active_trans or "").lower()
+    buttons = [
+        InlineKeyboardButton(
+            text=code.upper(),
+            style="primary" if code == active else None,
+            callback_data=f"theo_set_trans_{code}",
+        )
+        for code in ("kjv", "asv", "web", "bbe")
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 
 def build_theo_router(description: str) -> Router:
@@ -317,12 +326,12 @@ def build_theo_router(description: str) -> Router:
         inline_kb = []
         nav_row = []
         if page > 1:
-            nav_row.append(InlineKeyboardButton(text="⬅️ Prev", callback_data=SavedVersesPage(page=page-1).pack()))
+            nav_row.append(InlineKeyboardButton(text="‹ Prev", callback_data=SavedVersesPage(page=page-1).pack()))
 
-        nav_row.append(InlineKeyboardButton(text=f"• {page} / {total_pages} •", callback_data="global_ignore"))
+        nav_row.append(InlineKeyboardButton(text=f"{page} / {total_pages}", callback_data="global_ignore"))
 
         if page < total_pages:
-            nav_row.append(InlineKeyboardButton(text="Next ➡️", callback_data=SavedVersesPage(page=page+1).pack()))
+            nav_row.append(InlineKeyboardButton(text="Next ›", callback_data=SavedVersesPage(page=page+1).pack()))
 
         inline_kb.append(nav_row)
         markup = InlineKeyboardMarkup(inline_keyboard=inline_kb)
@@ -337,16 +346,19 @@ def build_theo_router(description: str) -> Router:
     # -------------------------------------------------------------------------
     @router.message(F.text == "Translation")
     @router.callback_query(F.data == "theo_translation_menu")
-    async def translation_menu_handler(event: Message | CallbackQuery) -> None:
+    async def translation_menu_handler(event: Message | CallbackQuery, services: ServiceContainer) -> None:
         is_callback = isinstance(event, CallbackQuery)
         message = event.message if is_callback else event
 
         if is_callback:
             await event.answer()
 
-        prompt_text = "<b>🌐 Choose your preferred Bible translation:</b>"
-        markup = build_translation_selection_keyboard()
-        await message.answer(prompt_text, parse_mode="HTML", reply_markup=markup)
+        user = await services.identity.resolve_telegram_user(event.from_user)
+        state = await services.users.get_user_state(user["id"], "theo")
+        active_trans = state.get("translation", "kjv")
+
+        markup = build_translation_selection_keyboard(active_trans=active_trans)
+        await message.answer(TRANSLATION_DESCRIPTIONS, parse_mode="HTML", reply_markup=markup)
 
     @router.callback_query(F.data.startswith("theo_set_trans_"))
     async def set_translation_callback(callback: CallbackQuery, services: ServiceContainer) -> None:
@@ -377,10 +389,13 @@ def build_theo_router(description: str) -> Router:
 
         parts = message.text.split(maxsplit=1) if message.text else []
         if len(parts) < 2:
+            user = await services.identity.resolve_telegram_user(message.from_user)
+            state = await services.users.get_user_state(user["id"], "theo")
+            active_trans = state.get("translation", "kjv")
             await message.answer(
-                "Choose your preferred Bible translation:",
+                TRANSLATION_DESCRIPTIONS,
                 parse_mode="HTML",
-                reply_markup=build_translation_selection_keyboard()
+                reply_markup=build_translation_selection_keyboard(active_trans=active_trans),
             )
             return
 
