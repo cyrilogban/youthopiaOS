@@ -16,6 +16,7 @@ from aiogram.types import (
     InlineQueryResultArticle,
     InputTextMessageContent,
     Message,
+    ReplyKeyboardRemove,
 )
 
 from core.telegram_runtime import build_router
@@ -26,7 +27,6 @@ from bots.theo.utils.bible_ref_parser import find_scripture_references
 from bots.theo.utils.keyboards import (
     SavedVersesPage,
     VerseAction,
-    build_theo_reply_keyboard,
     build_theo_welcome_inline_keyboard,
     build_verse_actions_keyboard,
     build_verse_compare_drawer,
@@ -139,10 +139,10 @@ def build_theo_router(description: str) -> Router:
                 f"Type any Bible reference to look it up, or tap an option below."
             )
 
-        reply_menu = build_theo_reply_keyboard()
         inline_menu = build_theo_welcome_inline_keyboard()
 
-        await message.answer(welcome_text, parse_mode="HTML", reply_markup=reply_menu)
+        # Dismiss any previously cached persistent reply keyboard for existing users.
+        await message.answer(welcome_text, parse_mode="HTML", reply_markup=ReplyKeyboardRemove())
         if THEO_PHOTO:
             await message.answer_photo(
                 photo=THEO_PHOTO,
@@ -200,7 +200,6 @@ def build_theo_router(description: str) -> Router:
         await message.answer(
             card_text,
             parse_mode="HTML",
-            reply_markup=build_theo_reply_keyboard(),
         )
 
     # -------------------------------------------------------------------------
@@ -256,7 +255,7 @@ def build_theo_router(description: str) -> Router:
             "• <code>1 Cor 13:4-7</code>\n\n"
             "I will immediately fetch the verse for you in your preferred translation! 📖"
         )
-        await message.answer(prompt_text, parse_mode="HTML", reply_markup=build_theo_reply_keyboard())
+        await message.answer(prompt_text, parse_mode="HTML")
 
     # -------------------------------------------------------------------------
     # BOT-SPECIFIC BUTTON 3: 🔖 Saved Verses
@@ -295,7 +294,7 @@ def build_theo_router(description: str) -> Router:
             if is_callback:
                 await reply_target.edit_text(msg, parse_mode="HTML")
             else:
-                await reply_target.answer(msg, parse_mode="HTML", reply_markup=build_theo_reply_keyboard())
+                await reply_target.answer(msg, parse_mode="HTML")
             return
 
         PER_PAGE = 3
@@ -416,7 +415,6 @@ def build_theo_router(description: str) -> Router:
         await message.answer(
             f"✅ Translation updated to <b>{translation.upper()}</b>.",
             parse_mode="HTML",
-            reply_markup=build_theo_reply_keyboard(),
         )
 
     # -------------------------------------------------------------------------
@@ -430,10 +428,7 @@ def build_theo_router(description: str) -> Router:
         user = await services.identity.resolve_telegram_user(message.from_user)
         existing_sub = await services.users.get_subscription(user["id"], "theo", "daily_devotional")
         if existing_sub and existing_sub.get("enabled"):
-            await message.answer(
-                "You're already subscribed to the 6:00 AM Daily Verse.",
-                reply_markup=build_theo_reply_keyboard(),
-            )
+            await message.answer("You're already subscribed to the 6:00 AM Daily Verse.")
             return
 
         await services.users.set_subscription(
@@ -444,7 +439,6 @@ def build_theo_router(description: str) -> Router:
         )
         await message.answer(
             "✅ Subscribed! You'll receive a fresh verse every morning at 6:00 AM.",
-            reply_markup=build_theo_reply_keyboard(),
         )
 
     @router.message(Command("unsubscribe"))
@@ -461,7 +455,6 @@ def build_theo_router(description: str) -> Router:
         )
         await message.answer(
             "Daily verse reminders are paused. Send /subscribe anytime to turn them back on.",
-            reply_markup=build_theo_reply_keyboard(),
         )
 
     # -------------------------------------------------------------------------

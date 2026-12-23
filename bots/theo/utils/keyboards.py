@@ -1,5 +1,5 @@
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from shared.utils.ui import get_open_app_inline_button
 from shared.config.bot_registry import get_bot_identity
 
@@ -11,33 +11,6 @@ class VerseAction(CallbackData, prefix="verse", sep="|"):
 
 class SavedVersesPage(CallbackData, prefix="sv_page"):
     page: int
-
-
-def build_theo_reply_keyboard() -> ReplyKeyboardMarkup:
-    """
-    Theo persistent reply keyboard:
-    Row 1 (Theo):          [ My Profile ] [ Help ]
-    Row 2 (Bot Specific):  [ Search Scripture ] [ Saved Verses ]
-    Row 3 (Settings):      [ Translation ]
-    """
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [
-                KeyboardButton(text="My Profile"),
-                KeyboardButton(text="Help"),
-            ],
-            [
-                KeyboardButton(text="Search Scripture"),
-                KeyboardButton(text="Saved Verses"),
-            ],
-            [
-                KeyboardButton(text="Translation"),
-            ]
-        ],
-        resize_keyboard=True,
-        persistent=True,
-        input_field_placeholder="Choose a Theodore action..."
-    )
 
 
 def build_theo_welcome_inline_keyboard() -> InlineKeyboardMarkup:
