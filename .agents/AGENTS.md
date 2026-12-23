@@ -3,7 +3,7 @@
 
 # Rules
 
-- Always provide a git commit message with the exact command to run after making any file changes.
+- Always provide a git commit message with the exact add, commit, and push commands (PowerShell-compatible, one per line) to run after making any file changes.
 
 ## Interactive Learning & Co-Building Operating Rules
 

@@ -12,6 +12,9 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
     Message,
 )
 
@@ -19,6 +22,7 @@ from core.telegram_runtime import build_router
 from shared.services.container import ServiceContainer
 from bots.theo.handlers.messages import handle_bible_detection
 from bots.theo.services.devotional_service import VOTDService
+from bots.theo.utils.bible_ref_parser import find_scripture_references
 from bots.theo.utils.keyboards import (
     SavedVersesPage,
     VerseAction,
@@ -584,6 +588,65 @@ def build_theo_router(description: str) -> Router:
             await callback.answer()
         except Exception:
             await callback.answer()
+
+    # -------------------------------------------------------------------------
+    # INLINE QUERY HANDLER (@botname <scripture> in any chat, group, or channel)
+    # -------------------------------------------------------------------------
+    @router.inline_query()
+    async def inline_query_handler(inline_query: InlineQuery, services: ServiceContainer) -> None:
+        query = inline_query.query.strip()
+        if not query:
+            return
+
+        refs = find_scripture_references(query)
+        if not refs:
+            return
+
+        translation = "kjv"
+        try:
+            user = await services.identity.resolve_telegram_user(inline_query.from_user)
+            state = await services.users.get_user_state(user["id"], "theo")
+            translation = state.get("translation", "kjv")
+        except Exception:
+            translation = "kjv"
+
+        votd_service = VOTDService(services.supabase)
+        results: list[InlineQueryResultArticle] = []
+
+        for ref in refs:
+            try:
+                text = await asyncio.wait_for(
+                    votd_service.fetch_bible_text(ref.reference, translation),
+                    timeout=3.0,
+                )
+            except asyncio.TimeoutError:
+                continue
+
+            if not text:
+                continue
+
+            header = f"<b>{ref.reference} ({translation.upper()})</b>"
+            blockquote = (
+                f"<blockquote expandable>{text}</blockquote>"
+                if ref.is_range or len(text) > 150
+                else f"<blockquote>{text}</blockquote>"
+            )
+            full_message = f"{header}\n{blockquote}"
+
+            results.append(
+                InlineQueryResultArticle(
+                    id=f"ref_{ref.reference.replace(' ', '_').replace(':', '')}",
+                    title=f"{ref.reference} ({translation.upper()})",
+                    description=(text[:100] + "...") if len(text) > 100 else text,
+                    input_message_content=InputTextMessageContent(
+                        message_text=full_message,
+                        parse_mode="HTML",
+                    ),
+                )
+            )
+
+        if results:
+            await inline_query.answer(results, cache_time=3600)
 
     # -------------------------------------------------------------------------
     # FALLBACK SCRIPTURE DETECTION (Catch-all for text containing scriptures)

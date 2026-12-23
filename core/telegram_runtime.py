@@ -362,6 +362,7 @@ async def run_polling_bot(
             "channel_post",
             "edited_channel_post",
             "callback_query",
+            "inline_query",
             "poll",
             "poll_answer",
             "my_chat_member",
