@@ -64,7 +64,8 @@ def build_verse_actions_keyboard(
     reference: str,
     is_group: bool = False,
     bot_username: str = "theobiblebot",
-    trans: str = "kjv"
+    trans: str = "kjv",
+    is_saved: bool = False,
 ) -> InlineKeyboardMarkup:
     """Builds the mobile-optimized inline action keyboard for verse cards:
     Row 1: [ Save ] [ Compare ]
@@ -75,8 +76,8 @@ def build_verse_actions_keyboard(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="Save",
-                    style="success",
+                    text="✓ Saved" if is_saved else "Save",
+                    style=None if is_saved else "success",
                     callback_data=VerseAction(
                         action="save", 
                         category=category, 
@@ -109,10 +110,11 @@ def build_verse_compare_drawer(
     reference: str,
     active_trans: str = "kjv",
     is_group: bool = False,
-    bot_username: str = "theobiblebot"
+    bot_username: str = "theobiblebot",
+    is_saved: bool = False,
 ) -> InlineKeyboardMarkup:
     """Builds the interactive translation drawer keyboard for verse cards:
-    Row 1: [ ● KJV ] [ ASV ] [ WEB ] [ BBE ]
+    Row 1: [ KJV ] [ ASV ] [ WEB ] [ BBE ]
     Row 2: [ ◀ Back ] [ Save ]
     """
     clean_ref = reference.replace(" ", "_")
@@ -148,8 +150,8 @@ def build_verse_compare_drawer(
                     ).pack()
                 ),
                 InlineKeyboardButton(
-                    text="Save",
-                    style="success",
+                    text="✓ Saved" if is_saved else "Save",
+                    style=None if is_saved else "success",
                     callback_data=VerseAction(
                         action="save",
                         category=category,

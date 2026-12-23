@@ -483,9 +483,36 @@ def build_theo_router(description: str) -> Router:
             translation=translation.upper(),
         )
         if saved:
-            await callback.answer("Verse saved to your bookmarks!", show_alert=True)
+            await callback.answer(f"Saved {reference} ({translation.upper()}) ✓", show_alert=False)
         else:
-            await callback.answer("This verse is already in your saved verses.", show_alert=True)
+            await callback.answer(f"{reference} is already saved", show_alert=False)
+
+        if callback.message and callback.message.chat.type == "private":
+            is_compare_drawer = bool(
+                callback.message.reply_markup
+                and callback.message.reply_markup.inline_keyboard
+                and len(callback.message.reply_markup.inline_keyboard[0]) == 4
+            )
+            if is_compare_drawer:
+                markup = build_verse_compare_drawer(
+                    category=callback_data.category,
+                    reference=reference,
+                    active_trans=translation,
+                    is_group=False,
+                    is_saved=True,
+                )
+            else:
+                markup = build_verse_actions_keyboard(
+                    category=callback_data.category,
+                    reference=reference,
+                    is_group=False,
+                    trans=translation,
+                    is_saved=True,
+                )
+            try:
+                await callback.message.edit_reply_markup(reply_markup=markup)
+            except Exception:
+                pass
 
     @router.callback_query(VerseAction.filter(F.action == "compare_menu"))
     async def handle_compare_menu(
