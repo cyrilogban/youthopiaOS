@@ -20,7 +20,6 @@ class RankScoreInputs:
     total_xp: int = 0
     quizzes_played: int = 0
     correct_answers: int = 0
-    saved_verses: int = 0
     votd_subscribed: bool = False
     reading_streak: int = 0
     rsvps: int = 0
@@ -31,10 +30,9 @@ class RankScoreInputs:
 
 def compute_rank_score(inputs: RankScoreInputs) -> int:
     """Pure cross-bot rank score (Decision 7). Auto ceiling is applied later by RankService."""
-    # Theo: saved verses, VOTD subscription, reading streak
+    # Theo: VOTD subscription, reading streak
     theo = (
-        min(max(inputs.saved_verses, 0) * 5, 150)
-        + (25 if inputs.votd_subscribed else 0)
+        (25 if inputs.votd_subscribed else 0)
         + min(max(inputs.reading_streak, 0) * 2, 100)
     )
 
@@ -88,7 +86,6 @@ class RankScoreService:
         if not users:
             return 0
 
-        saved = await self._safe(self._count_rows, "saved_verses", "user_id") or {}
         quiz = await self._safe(self._quiz_counts) or {}
         events = await self._safe(self._event_counts) or {}
         subscribed = await self._safe(self._theo_subscribers) or set()
@@ -109,7 +106,6 @@ class RankScoreService:
                 total_xp=int(user.get("total_xp") or 0),
                 quizzes_played=played,
                 correct_answers=correct,
-                saved_verses=saved.get(uid, 0),
                 votd_subscribed=uid in subscribed,
                 reading_streak=int(user.get("reading_streak") or 0),
                 rsvps=rsvps,

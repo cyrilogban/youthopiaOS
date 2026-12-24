@@ -7,7 +7,7 @@ Exposes:
   - GET /api/settings   — verified user's saved preferences (translation, daily devotional).
   - PUT /api/settings   — update verified user's preferences in Supabase.
   - GET /api/votd       — live Verse of the Day text & reference from Supabase.
-  - GET /api/theo/*     — Theo featured, saved, liked, and shared verses.
+  - GET /api/theo/*     — Theo featured and shared verses.
   - Static Mini App     — Serves miniapp/dist compiled SPA at root '/' when deployed.
 """
 import asyncio
@@ -28,13 +28,10 @@ from gateway.app.auth import require_telegram_user
 from gateway.app.rate_limit import require_telegram_user_rate_limited
 from gateway.app.models import (
     FeaturedVerseItem,
-    LikeVerseRequest,
-    SaveVerseRequest,
     ShareVerseRequest,
     TelegramUser,
     UserProfile,
     UserSettings,
-    VerseReferenceRequest,
     VotdItem,
     normalize_translation_code,
 )
@@ -248,67 +245,6 @@ async def get_theo_featured(
         )
         for r in rows
     ]
-
-
-@app.get("/api/theo/saved")
-async def get_theo_saved(
-    user: TelegramUser = Depends(require_telegram_user),
-    users: UserService = Depends(get_user_service),
-    feed_svc: TheoFeedService = Depends(get_theo_feed_service),
-) -> list[dict[str, Any]]:
-    """Return all saved/bookmarked verses for the verified caller."""
-    user_uuid = await _get_user_uuid(user, users)
-    return await feed_svc.get_saved_verses(user_uuid)
-
-
-@app.post("/api/theo/saved")
-async def save_theo_verse(
-    req: SaveVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user_rate_limited),
-    users: UserService = Depends(get_user_service),
-    feed_svc: TheoFeedService = Depends(get_theo_feed_service),
-) -> dict[str, Any]:
-    """Save/bookmark a verse in Supabase for the verified caller."""
-    user_uuid = await _get_user_uuid(user, users)
-    return await feed_svc.save_verse(
-        user_id=user_uuid,
-        verse_reference=req.verse_reference,
-        verse_text=req.verse_text,
-        translation=req.translation,
-    )
-
-
-@app.post("/api/theo/saved/remove")
-async def unsave_theo_verse(
-    req: VerseReferenceRequest,
-    user: TelegramUser = Depends(require_telegram_user_rate_limited),
-    users: UserService = Depends(get_user_service),
-    feed_svc: TheoFeedService = Depends(get_theo_feed_service),
-) -> dict[str, Any]:
-    """Remove a bookmarked verse in Supabase for the verified caller."""
-    user_uuid = await _get_user_uuid(user, users)
-    removed = await feed_svc.unsave_verse(user_id=user_uuid, verse_reference=req.verse_reference)
-    return {"success": removed}
-
-
-@app.get("/api/theo/likes")
-async def get_theo_likes(
-    user: TelegramUser = Depends(require_telegram_user),
-    feed_svc: TheoFeedService = Depends(get_theo_feed_service),
-) -> list[str]:
-    """Return list of verse references liked by the verified caller."""
-    return await feed_svc.get_user_likes(user.id)
-
-
-@app.post("/api/theo/likes/toggle")
-async def toggle_theo_like(
-    req: LikeVerseRequest,
-    user: TelegramUser = Depends(require_telegram_user_rate_limited),
-    feed_svc: TheoFeedService = Depends(get_theo_feed_service),
-) -> dict[str, Any]:
-    """Toggle like on a verse in Supabase. Returns {"liked": bool}."""
-    liked = await feed_svc.toggle_like(telegram_id=user.id, verse_reference=req.verse_reference)
-    return {"liked": liked}
 
 
 @app.post("/api/theo/share")

@@ -10,8 +10,6 @@ from aiogram.types import (
     BotCommand,
     BotCommandScopeAllPrivateChats,
     CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
     InlineQuery,
     InlineQueryResultArticle,
     InputTextMessageContent,
@@ -25,7 +23,6 @@ from bots.theo.handlers.messages import handle_bible_detection
 from bots.theo.services.devotional_service import VOTDService
 from bots.theo.utils.bible_ref_parser import find_scripture_references
 from bots.theo.utils.keyboards import (
-    SavedVersesPage,
     VerseAction,
     build_theo_welcome_inline_keyboard,
     build_verse_actions_keyboard,
@@ -189,12 +186,10 @@ def build_theo_router(description: str) -> Router:
         translation = state.get("translation", "kjv").upper()
 
         display_name = user.get("display_name") or user_from.first_name or "Friend"
-        saved_verses = await services.users.get_saved_verses(user["id"], "theo")
         card_text = (
             f"<b>{display_name}'s Profile</b>\n\n"
             f"Translation: <b>{translation}</b>\n"
-            f"Daily Verse: <b>{subscribed_text}</b>\n"
-            f"Saved Verses: <b>{len(saved_verses)}</b>"
+            f"Daily Verse: <b>{subscribed_text}</b>"
         )
 
         await message.answer(
@@ -221,7 +216,6 @@ def build_theo_router(description: str) -> Router:
         help_text = (
             "<b>How to use Theo</b>\n"
             "<blockquote>• <b>Look up a verse:</b> Send any reference (e.g. <code>Psalm 23:1-6</code>)\n"
-            "• <b>Saved Verses:</b> View your bookmarked passages\n"
             "• <b>/translation:</b> Switch between KJV, ASV, WEB, and BBE\n"
             "• <b>/subscribe</b> or <b>/unsubscribe:</b> Manage your 6:00 AM daily verse</blockquote>"
         )
@@ -256,93 +250,6 @@ def build_theo_router(description: str) -> Router:
             "I will immediately fetch the verse for you in your preferred translation! 📖"
         )
         await message.answer(prompt_text, parse_mode="HTML")
-
-    # -------------------------------------------------------------------------
-    # BOT-SPECIFIC BUTTON 3: 🔖 Saved Verses
-    # -------------------------------------------------------------------------
-    @router.message(F.text == "Saved Verses")
-    async def saved_verses_handler(message: Message, services: ServiceContainer) -> None:
-        if message.chat.type != "private":
-            return
-        await send_saved_verses_page(message, services, page=1)
-
-    @router.callback_query(SavedVersesPage.filter())
-    async def inline_saved_verses_page(
-        callback: CallbackQuery, callback_data: SavedVersesPage, services: ServiceContainer
-    ) -> None:
-        await callback.answer()
-        await send_saved_verses_page(callback, services, page=callback_data.page)
-
-    async def send_saved_verses_page(
-        message: Message | CallbackQuery,
-        services: ServiceContainer,
-        page: int = 1
-    ) -> None:
-        telegram_user = message.from_user
-        user = await services.identity.resolve_telegram_user(telegram_user)
-
-        user_state = await services.users.get_user_state(user["id"], "theo")
-        translation = user_state.get("translation", "kjv") if user_state else "kjv"
-
-        verses = await services.users.get_saved_verses(user["id"], "theo")
-
-        is_callback = isinstance(message, CallbackQuery)
-        reply_target = message.message if is_callback else message
-
-        if not verses:
-            msg = "You have no saved verses yet.\n\nTap <b>Save</b> on any verse to bookmark it here."
-            if is_callback:
-                await reply_target.edit_text(msg, parse_mode="HTML")
-            else:
-                await reply_target.answer(msg, parse_mode="HTML")
-            return
-
-        PER_PAGE = 3
-        total_pages = max(1, (len(verses) + PER_PAGE - 1) // PER_PAGE)
-        page = max(1, min(page, total_pages))
-
-        start_idx = (page - 1) * PER_PAGE
-        page_verses = verses[start_idx : start_idx + PER_PAGE]
-
-        votd_service = VOTDService(services.supabase)
-        tasks = [
-            votd_service.fetch_bible_text(v.get("verse_reference") or v.get("reference"), translation)
-            for v in page_verses
-        ]
-        fetched_texts = await asyncio.gather(*tasks, return_exceptions=True)
-
-        parts = [f"<b>🔖 My Saved Verses</b> (Page {page} of {total_pages})"]
-
-        for v, text in zip(page_verses, fetched_texts):
-            ref = v.get("verse_reference") or v.get("reference")
-            if isinstance(text, Exception) or not text:
-                text = "Could not fetch verse text."
-
-            parts.append(f"<b>{ref}</b> ({translation.upper()})")
-            if len(text) > 150:
-                parts.append(f"<blockquote expandable>{text}</blockquote>")
-            else:
-                parts.append(f"<blockquote>{text}</blockquote>")
-
-        reply_text = "\n\n".join(parts)
-
-        inline_kb = []
-        nav_row = []
-        if page > 1:
-            nav_row.append(InlineKeyboardButton(text="‹ Prev", callback_data=SavedVersesPage(page=page-1).pack()))
-
-        nav_row.append(InlineKeyboardButton(text=f"{page} / {total_pages}", callback_data="global_ignore"))
-
-        if page < total_pages:
-            nav_row.append(InlineKeyboardButton(text="Next ›", callback_data=SavedVersesPage(page=page+1).pack()))
-
-        inline_kb.append(nav_row)
-        markup = InlineKeyboardMarkup(inline_keyboard=inline_kb)
-
-        if is_callback:
-            await reply_target.edit_text(reply_text, parse_mode="HTML", reply_markup=markup)
-        else:
-            await reply_target.answer(reply_text, parse_mode="HTML", reply_markup=markup)
 
     # -------------------------------------------------------------------------
     # ROW 3 SETTINGS BUTTON: 🌐 Translation / /translation
@@ -458,59 +365,8 @@ def build_theo_router(description: str) -> Router:
         )
 
     # -------------------------------------------------------------------------
-    # VERSE CALLBACK ACTIONS (Save / Compare Menu / Switch Translation / Back)
+    # VERSE CALLBACK ACTIONS (Compare Menu / Switch Translation / Back)
     # -------------------------------------------------------------------------
-    @router.callback_query(VerseAction.filter(F.action == "save"))
-    async def handle_save_verse(
-        callback: CallbackQuery, callback_data: VerseAction, services: ServiceContainer
-    ) -> None:
-        user = await services.identity.resolve_telegram_user(callback.from_user)
-        reference = callback_data.reference.replace("_", " ")
-        translation = (callback_data.trans or "kjv").lower()
-        try:
-            text = await VOTDService(services.supabase).fetch_bible_text(reference, translation)
-        except Exception:
-            text = None
-        saved = await services.users.save_verse(
-            user_id=user["id"],
-            bot_name="theo",
-            reference=reference,
-            category=callback_data.category,
-            verse_text=text or "",
-            translation=translation.upper(),
-        )
-        if saved:
-            await callback.answer(f"Saved {reference} ({translation.upper()}) ✓", show_alert=False)
-        else:
-            await callback.answer(f"{reference} is already saved", show_alert=False)
-
-        if callback.message and callback.message.chat.type == "private":
-            is_compare_drawer = bool(
-                callback.message.reply_markup
-                and callback.message.reply_markup.inline_keyboard
-                and len(callback.message.reply_markup.inline_keyboard[0]) == 4
-            )
-            if is_compare_drawer:
-                markup = build_verse_compare_drawer(
-                    category=callback_data.category,
-                    reference=reference,
-                    active_trans=translation,
-                    is_group=False,
-                    is_saved=True,
-                )
-            else:
-                markup = build_verse_actions_keyboard(
-                    category=callback_data.category,
-                    reference=reference,
-                    is_group=False,
-                    trans=translation,
-                    is_saved=True,
-                )
-            try:
-                await callback.message.edit_reply_markup(reply_markup=markup)
-            except Exception:
-                pass
-
     @router.callback_query(VerseAction.filter(F.action == "compare_menu"))
     async def handle_compare_menu(
         callback: CallbackQuery, callback_data: VerseAction

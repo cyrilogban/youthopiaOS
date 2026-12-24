@@ -90,62 +90,6 @@ class UserService:
     async def set_engagement_level(self, user_id: str, level: str) -> None:
         await self.db.update_by_id("users", user_id, {"engagement_level": level})
 
-    async def save_verse(
-        self,
-        user_id: str,
-        reference: str,
-        *,
-        bot_name: str = "theo",
-        category: str = "general",
-        verse_text: str = "",
-        translation: str = "KJV",
-    ) -> bool:
-        """Save a verse to the canonical `saved_verses` table (keyed by users.id).
-
-        `bot_name` and `category` are accepted for backward compatibility with
-        bot callbacks but no longer stored (Theo-only, unified with the Mini App).
-        Returns True if newly saved, False if already saved or on error.
-        """
-        try:
-            existing = await self.db.find_one_multi(
-                "saved_verses",
-                {"user_id": user_id, "verse_reference": reference},
-            )
-            if existing:
-                return False
-            await self.db.upsert(
-                "saved_verses",
-                {
-                    "user_id": user_id,
-                    "verse_reference": reference,
-                    "verse_text": verse_text or "",
-                    "translation": (translation or "KJV").strip().upper(),
-                },
-                on_conflict="user_id,verse_reference",
-            )
-            return True
-        except Exception:
-            return False
-
-    async def get_saved_verses(self, user_id: str, bot_name: str = "theo") -> list[dict]:
-        """Return the user's saved verses from canonical `saved_verses`, newest first."""
-        import asyncio
-        def run() -> list[dict]:
-            response = (
-                self.db._client()
-                .table("saved_verses")
-                .select("*")
-                .eq("user_id", user_id)
-                .order("saved_at", desc=True)
-                .execute()
-            )
-            rows = response.data or []
-            # Compatibility alias: existing bot UI reads row["reference"].
-            for row in rows:
-                row.setdefault("reference", row.get("verse_reference"))
-            return rows
-        return await asyncio.to_thread(run)
-
     async def set_subscription(
         self,
         user_id: str,

@@ -19,7 +19,6 @@ def test_components_are_capped_independently():
         total_xp=100_000,
         quizzes_played=10_000,
         correct_answers=10_000,
-        saved_verses=10_000,
         reading_streak=10_000,
         votd_subscribed=True,
         rsvps=10_000,
@@ -27,8 +26,8 @@ def test_components_are_capped_independently():
         onboarded=True,
         days_in_community=100_000,
     ))
-    # theo 150 + 25 + 100 | lusie 400 + 100 + 150 | pete 100 | edie 150 + 250 | susie 100 | time 500
-    assert score == 275 + 650 + 100 + 400 + 100 + 500
+    # theo 25 + 100 | lusie 400 + 100 + 150 | pete 100 | edie 150 + 250 | susie 100 | time 500
+    assert score == 125 + 650 + 100 + 400 + 100 + 500
 
 
 def test_accurately_penalizes_low_accuracy():

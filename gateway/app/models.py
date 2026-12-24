@@ -90,20 +90,6 @@ class VerseReferenceRequest(BaseModel):
     verse_reference: str = Field(min_length=1, max_length=120)
 
 
-class SaveVerseRequest(VerseReferenceRequest):
-    verse_text: str = Field(min_length=1, max_length=4000)
-    translation: TranslationCode = "KJV"
-
-    @field_validator("translation", mode="before")
-    @classmethod
-    def _normalize_translation(cls, value: object) -> str:
-        return normalize_translation_code(value if isinstance(value, str) else None)
-
-
-class LikeVerseRequest(VerseReferenceRequest):
-    pass
-
-
 class ShareVerseRequest(VerseReferenceRequest):
     pass
 

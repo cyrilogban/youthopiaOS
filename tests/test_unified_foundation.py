@@ -24,7 +24,6 @@ class FakeSupabaseGateway:
             "user_subscriptions": {},
             "xp_transactions": {},
             "user_levels": {},
-            "saved_verses": {},
         }
         self.counter = 0
 
@@ -230,34 +229,6 @@ async def test_group_message_registers_chat_and_default_bot_settings():
     assert membership["status"] == "active"
     assert membership["enabled"] is True
     assert settings["settings"] == {"translation": "kjv"}
-
-
-@pytest.mark.asyncio
-async def test_user_service_saves_verses_to_canonical_saved_verses_table():
-    db = FakeSupabaseGateway()
-    service = UserService(db)
-    user = await service.create_user(display_name="Grace")
-
-    first = await service.save_verse(
-        user_id=user["id"],
-        reference="John 3:16",
-        verse_text="For God so loved the world...",
-        translation="kjv",
-    )
-    duplicate = await service.save_verse(
-        user_id=user["id"],
-        reference="John 3:16",
-        verse_text="For God so loved the world...",
-        translation="KJV",
-    )
-
-    assert first is True
-    assert duplicate is False
-    rows = list(db.tables["saved_verses"].values())
-    assert len(rows) == 1
-    assert rows[0]["user_id"] == user["id"]
-    assert rows[0]["verse_reference"] == "John 3:16"
-    assert rows[0]["translation"] == "KJV"
 
 
 @pytest.mark.asyncio

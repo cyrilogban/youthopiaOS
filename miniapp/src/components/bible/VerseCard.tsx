@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getRawInitData } from '../../services/telegram';
-import { saveVerse, unsaveVerse, toggleLikeVerse, logShareVerse } from '../../services/api';
+import { logShareVerse } from '../../services/api';
 import { usfmToDisplayReference } from '../../services/bibleReference';
 
 export interface VerseCardProps {
@@ -9,10 +9,6 @@ export interface VerseCardProps {
   text: string;
   translation?: string;
   label?: string;
-  initialLiked?: boolean;
-  initialSaved?: boolean;
-  onBookmarkChange?: (saved: boolean) => void;
-  onLikeChange?: (liked: boolean) => void;
 }
 
 export const VerseCard: React.FC<VerseCardProps> = ({
@@ -20,61 +16,10 @@ export const VerseCard: React.FC<VerseCardProps> = ({
   text,
   translation = 'KJV',
   label,
-  initialLiked = false,
-  initialSaved = false,
-  onBookmarkChange,
-  onLikeChange,
 }) => {
-  const [liked, setLiked] = useState(initialLiked);
-  const [saved, setSaved] = useState(initialSaved);
-  const [likeBusy, setLikeBusy] = useState(false);
-  const [saveBusy, setSaveBusy] = useState(false);
   const [shareFeedback, setShareFeedback] = useState(false);
 
   const displayRef = usfmToDisplayReference(reference);
-
-  const handleToggleLike = async () => {
-    if (likeBusy) return;
-    setLikeBusy(true);
-    const nextState = !liked;
-    setLiked(nextState);
-    if (onLikeChange) onLikeChange(nextState);
-
-    try {
-      const res = await toggleLikeVerse(getRawInitData(), displayRef);
-      if (res.liked !== nextState) {
-        setLiked(res.liked);
-      }
-    } catch {
-      setLiked(!nextState);
-    } finally {
-      setLikeBusy(false);
-    }
-  };
-
-  const handleToggleSave = async () => {
-    if (saveBusy) return;
-    setSaveBusy(true);
-    const nextState = !saved;
-    setSaved(nextState);
-    if (onBookmarkChange) onBookmarkChange(nextState);
-
-    try {
-      if (nextState) {
-        await saveVerse(getRawInitData(), {
-          verse_reference: displayRef,
-          verse_text: text,
-          translation,
-        });
-      } else {
-        await unsaveVerse(getRawInitData(), displayRef);
-      }
-    } catch {
-      setSaved(!nextState);
-    } finally {
-      setSaveBusy(false);
-    }
-  };
 
   const handleShare = () => {
     const rawData = getRawInitData();
@@ -221,64 +166,16 @@ export const VerseCard: React.FC<VerseCardProps> = ({
         </span>
       </div>
 
-      {/* Three Action Buttons: Love, Bookmark, Share (Minimalist Black & White Icons) */}
+      {/* Action Button: Share */}
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-around',
+          justifyContent: 'center',
           alignItems: 'center',
           paddingTop: 8,
           borderTop: '1px solid #F3F4F6',
         }}
       >
-        {/* Love / Like Button */}
-        <button
-          type="button"
-          onClick={handleToggleLike}
-          aria-label={liked ? 'Unlike verse' : 'Love verse'}
-          style={{
-            background: liked ? '#000000' : '#FFFFFF',
-            border: '1px solid #D1D5DB',
-            borderRadius: '50%',
-            width: 42,
-            height: 42,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            color: liked ? '#FFFFFF' : '#111827',
-          }}
-        >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-          </svg>
-        </button>
-
-        {/* Bookmark / Save Button */}
-        <button
-          type="button"
-          onClick={handleToggleSave}
-          aria-label={saved ? 'Remove bookmark' : 'Bookmark verse'}
-          style={{
-            background: saved ? '#000000' : '#FFFFFF',
-            border: '1px solid #D1D5DB',
-            borderRadius: '50%',
-            width: 42,
-            height: 42,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            color: saved ? '#FFFFFF' : '#111827',
-          }}
-        >
-          <svg width="19" height="19" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-        </button>
-
         {/* Share Button */}
         <button
           type="button"

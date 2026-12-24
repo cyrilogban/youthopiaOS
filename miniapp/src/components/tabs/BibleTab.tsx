@@ -6,16 +6,13 @@ import {
   fetchVotd,
   updateSettings,
   fetchFeaturedVerses,
-  fetchSavedVerses,
-  fetchLikedVerses,
   type VotdItem,
   type FeaturedVerse,
-  type SavedVerseRow,
 } from '../../services/api';
 import { VerseCard } from '../bible/VerseCard';
-import { EmptyState, Skeleton } from '../ui';
+import { Skeleton } from '../ui';
 
-type SubTabId = 'featured' | 'discover' | 'saved';
+type SubTabId = 'featured' | 'discover';
 
 type TranslationCode = 'KJV' | 'ASV' | 'WEB' | 'BBE';
 const TRANSLATIONS: TranslationCode[] = ['KJV', 'ASV', 'WEB', 'BBE'];
@@ -41,9 +38,6 @@ export const BibleTab: React.FC = () => {
   const [translation, setTranslation] = useState<TranslationCode>('KJV');
   const [votd, setVotd] = useState<VotdItem | null>(null);
   const [featuredVerses, setFeaturedVerses] = useState<FeaturedVerse[]>([]);
-  const [savedVerses, setSavedVerses] = useState<SavedVerseRow[]>([]);
-  const [likedRefs, setLikedRefs] = useState<Set<string>>(new Set());
-  const [savedRefs, setSavedRefs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [savingTranslation, setSavingTranslation] = useState(false);
 
@@ -58,12 +52,10 @@ export const BibleTab: React.FC = () => {
     void (async () => {
       setLoading(true);
       try {
-        const [settings, initialVotd, featured, saved, likes] = await Promise.all([
+        const [settings, initialVotd, featured] = await Promise.all([
           fetchSettings(rawInitData),
           fetchVotd('KJV'),
           fetchFeaturedVerses(),
-          fetchSavedVerses(rawInitData),
-          fetchLikedVerses(rawInitData),
         ]);
 
         if (!cancelled) {
@@ -74,9 +66,6 @@ export const BibleTab: React.FC = () => {
           setTranslation(preferred);
           setVotd(initialVotd);
           setFeaturedVerses(featured);
-          setSavedVerses(saved);
-          setLikedRefs(new Set(likes));
-          setSavedRefs(new Set(saved.map((s) => s.verse_reference)));
         }
       } catch (err) {
         console.warn('Error loading Bible tab data:', err);
@@ -104,12 +93,6 @@ export const BibleTab: React.FC = () => {
     }
   };
 
-  const handleSavedListReload = async () => {
-    const list = await fetchSavedVerses(rawInitData);
-    setSavedVerses(list);
-    setSavedRefs(new Set(list.map((s) => s.verse_reference)));
-  };
-
   return (
     <div className="section-stack" style={{ gap: 20 }}>
       {/* Header */}
@@ -117,18 +100,18 @@ export const BibleTab: React.FC = () => {
         <span className="quiet-chip">Theo's space</span>
         <h1 style={{ fontSize: 26, fontWeight: 800 }}>Spend time in the Word.</h1>
         <p style={{ color: 'var(--text-secondary)' }}>
-          Social Scripture feed, daily encouragement, and your personal Bible library.
+          Social Scripture feed and daily encouragement.
         </p>
       </section>
 
-      {/* Sub-Tab Navigation: [ Featured ] [ Discover ] [ Saved ] */}
+      {/* Sub-Tab Navigation: [ Featured ] [ Discover ] */}
       <section>
         <div
           role="tablist"
           aria-label="Bible feed sub tabs"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gap: 6,
             padding: 4,
             borderRadius: '12px',
@@ -140,7 +123,6 @@ export const BibleTab: React.FC = () => {
             [
               { id: 'featured', label: 'Featured' },
               { id: 'discover', label: 'Discover' },
-              { id: 'saved', label: `Saved${savedVerses.length > 0 ? ` (${savedVerses.length})` : ''}` },
             ] as const
           ).map((tab) => {
             const active = activeSubTab === tab.id;
@@ -229,9 +211,6 @@ export const BibleTab: React.FC = () => {
               text={votd.text}
               translation={translation}
               label="Today's Pick"
-              initialLiked={likedRefs.has(votd.reference)}
-              initialSaved={savedRefs.has(votd.reference)}
-              onBookmarkChange={() => void handleSavedListReload()}
             />
           ) : null}
 
@@ -253,9 +232,6 @@ export const BibleTab: React.FC = () => {
                 text={fv.verse_text}
                 translation={fv.translation || 'KJV'}
                 label="Featured"
-                initialLiked={likedRefs.has(fv.verse_reference)}
-                initialSaved={savedRefs.has(fv.verse_reference)}
-                onBookmarkChange={() => void handleSavedListReload()}
               />
             ))}
           </div>
@@ -304,9 +280,6 @@ export const BibleTab: React.FC = () => {
                 text={v.text}
                 translation="KJV"
                 label="Discover"
-                initialLiked={likedRefs.has(v.reference)}
-                initialSaved={savedRefs.has(v.reference)}
-                onBookmarkChange={() => void handleSavedListReload()}
               />
             ))}
 
@@ -333,64 +306,6 @@ export const BibleTab: React.FC = () => {
               </button>
             )}
           </section>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* SUB-TAB 3: SAVED (User's Bookmarked Collection from Supabase) */}
-      {/* ------------------------------------------------------------- */}
-      {activeSubTab === 'saved' && (
-        <div>
-          {savedVerses.length === 0 ? (
-            <div style={{ padding: '30px 10px' }}>
-              <EmptyState
-                title="No saved verses yet."
-                body="Bookmark a verse from the feed to see it here."
-                action={
-                  <button
-                    className="primary-button"
-                    onClick={() => setActiveSubTab('featured')}
-                    style={{
-                      background: '#000000',
-                      color: '#FFFFFF',
-                      border: 0,
-                      padding: '12px 24px',
-                      borderRadius: 10,
-                      fontWeight: 700,
-                      fontSize: 13,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Browse Feed
-                  </button>
-                }
-              />
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ fontSize: 16, fontWeight: 800, color: '#111827', margin: 0 }}>
-                  Your Saved Collection
-                </h2>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>
-                  {savedVerses.length} {savedVerses.length === 1 ? 'verse' : 'verses'}
-                </span>
-              </div>
-
-              {savedVerses.map((sv) => (
-                <VerseCard
-                  key={sv.id || sv.verse_reference}
-                  reference={sv.verse_reference}
-                  text={sv.verse_text || sv.verse_reference}
-                  translation={sv.translation || 'KJV'}
-                  label="Saved"
-                  initialLiked={likedRefs.has(sv.verse_reference)}
-                  initialSaved={true}
-                  onBookmarkChange={() => void handleSavedListReload()}
-                />
-              ))}
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -4,7 +4,6 @@ import { YouVersionProvider } from '@youversion/platform-react-ui';
 import { BotTabBar, type BotTab } from '../../components/BotTabBar';
 import { BibleTab } from '../../components/tabs/BibleTab';
 import { TheoHome } from './TheoHome';
-import { TheoSaved } from './TheoSaved';
 import { TheoProfile } from './TheoProfile';
 
 const YOUVERSION_APP_KEY = import.meta.env.VITE_YOUVERSION_APP_KEY || '';
@@ -35,12 +34,6 @@ const TABS: BotTab[] = [
     ),
   },
   {
-    id: 'saved',
-    label: 'Saved',
-    to: '/theo/saved',
-    icon: <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
-  },
-  {
     id: 'profile',
     label: 'Profile',
     to: '/theo/profile',
@@ -55,7 +48,7 @@ const TABS: BotTab[] = [
 
 /**
  * /theo — Theodore's routed Mini App experience.
- * Nested tabs: home, bible, saved, profile.
+ * Nested tabs: home, bible, profile.
  */
 export const TheoRoute: React.FC = () => {
   const location = useLocation();
@@ -73,7 +66,6 @@ export const TheoRoute: React.FC = () => {
           <Route index element={<Navigate to="home" replace />} />
           <Route path="home" element={<TheoHome />} />
           <Route path="bible" element={<BibleTab />} />
-          <Route path="saved" element={<TheoSaved />} />
           <Route path="profile" element={<TheoProfile />} />
           <Route path="*" element={<Navigate to="home" replace />} />
         </Routes>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAppData } from '../../context/AppData';
 import { getRawInitData } from '../../services/telegram';
-import { fetchSavedVerses, fetchSettings, updateSettings } from '../../services/api';
+import { fetchSettings, updateSettings } from '../../services/api';
 import { Card, Pill, SectionTitle, SegmentedControl } from '../../components/ui';
 
 type TranslationCode = 'KJV' | 'ASV' | 'WEB' | 'BBE';
@@ -15,18 +15,13 @@ export const TheoProfile: React.FC = () => {
   const [translation, setTranslation] = useState<TranslationCode>('KJV');
   const [dailyVerse, setDailyVerse] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savedCount, setSavedCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const rawInitData = getRawInitData();
-      const [settings, saved] = await Promise.all([
-        fetchSettings(rawInitData),
-        fetchSavedVerses(rawInitData),
-      ]);
+      const settings = await fetchSettings(rawInitData);
       if (cancelled) return;
-      setSavedCount(saved.length);
       if (TRANSLATIONS.includes(settings.translation as TranslationCode)) {
         setTranslation(settings.translation as TranslationCode);
       }
@@ -70,13 +65,6 @@ export const TheoProfile: React.FC = () => {
             {user?.photoUrl ? <img src={user.photoUrl} alt={displayName} /> : initial}
           </span>
           <Pill color={isVerified ? 'success' : 'warning'}>{isVerified ? 'Telegram verified' : 'Identity pending'}</Pill>
-        </div>
-
-        <div className="metric-grid" style={{ marginTop: 20 }}>
-          <div className="metric-tile">
-            <div className="metric-label">Saved</div>
-            <div className="metric-value">{savedCount}</div>
-          </div>
         </div>
       </Card>
 
